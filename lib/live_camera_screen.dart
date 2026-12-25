@@ -22,7 +22,6 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
   bool _muted = false;
-  bool _flash = false;
   bool _frontCamera = false;
   bool _showLiveText = false;
   bool _openingCamera = false;
@@ -172,8 +171,6 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
                     _topButton(Icons.camera_alt_outlined, 'Open camera', _openCamera),
                     const SizedBox(width: 10),
                     _topButton(Icons.cameraswitch_outlined, 'Switch camera next capture', () => setState(() => _frontCamera = !_frontCamera)),
-                    const SizedBox(width: 10),
-                    _topButton(_flash ? Icons.flash_on_rounded : Icons.flash_off_rounded, 'Flash setting', () => setState(() => _flash = !_flash)),
                     const SizedBox(width: 10),
                     _topButton(Icons.closed_caption_outlined, 'Live Text', () => setState(() => _showLiveText = !_showLiveText), active: _showLiveText),
                   ]),
@@ -328,7 +325,7 @@ class _LiveCameraSettingsScreenState extends State<LiveCameraSettingsScreen> {
       const SizedBox(height: 12),
       _settingTile(Icons.graphic_eq_rounded, 'Voice-reactive glow', 'Animate the light bar with voice activity', voiceEffects, (v) => setState(() => voiceEffects = v)),
       const SizedBox(height: 18),
-      const Text('Camera access, microphone permissions, live transcription and voice activity detection will be connected during device integration.',
+      const Text('Camera capture opens your device camera. Tap the voice waveform on the call screen to speak to MjkAI and hear its response.',
         style: TextStyle(color: Color(0xFF9693A5), fontSize: 12, height: 1.5)),
     ]),
   );
