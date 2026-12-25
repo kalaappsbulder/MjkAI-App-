@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
@@ -17,8 +20,9 @@ import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 import 'projects_screen.dart';
 import 'mjkai_logo.dart';
+import 'pin_lock_screen.dart';
 
-const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
+const bg = Color(0xFF000000), panel = Color(0xFF090B0F), violet = Color(0xFF7C5CFF), cyan = Color(0xFFF5C85C), pink = Color(0xFF38BDF8), muted = Color(0xFF9B96A8);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -46,6 +50,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Timer? silenceTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
+  RealtimeChannel? realtimeChannel;
   bool speechReady = false;
   bool speakNextReply = false;
   bool listening = false, editing = false, drawerOpen = false;
@@ -57,6 +62,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
+    _subscribeRealtime();
   }
 
   @override
@@ -64,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel();
     speech.stop();
     tts.stop();
+    if (realtimeChannel != null) { unawaited(Supabase.instance.client.removeChannel(realtimeChannel!)); }
     glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
   }
 
@@ -74,6 +81,33 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     } catch (_) {
       // Keep the drawer usable when history is temporarily unavailable.
     }
+  }
+
+  void _subscribeRealtime() {
+    final client = Supabase.instance.client;
+    realtimeChannel = client.channel('mjkai-live-${client.auth.currentUser?.id ?? 'guest'}')
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'jobs',
+        callback: (_) { unawaited(_loadHistory()); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'messages',
+        callback: (payload) {
+          final row = payload.newRecord;
+          final role = row['role'] as String? ?? 'assistant';
+          final content = row['content'] as String? ?? '';
+          if (role != 'user' && content.trim().isNotEmpty && mounted) {
+            setState(() {
+              if (messages.isEmpty || messages.last.text != content) {
+                messages.add(_ChatMessage(content, false));
+              }
+            });
+          }
+        })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'notifications',
+        callback: (_) { if (mounted) snack('MjkAI update received'); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
+        callback: (_) { if (mounted) snack('A secret request status changed'); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'provider_status',
+        callback: (_) { if (mounted) setState(() {}); })
+      .subscribe();
   }
 
   void _openHistoryJob(Map<String, dynamic> job) {
@@ -402,6 +436,92 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       ]))));
   }
 
+  void showQuickActions() {
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF090B0F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (sheet) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(height: 16),
+          const Align(alignment: Alignment.centerLeft, child: Text('Quick actions', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17))),
+          const SizedBox(height: 12),
+          Row(children: [
+            _quickActionTile(Icons.queue_rounded, 'Queue Job', () { Navigator.pop(sheet); focus.requestFocus(); }),
+            const SizedBox(width: 9),
+            _quickActionTile(Icons.attach_file_rounded, 'Attach Spec', () { Navigator.pop(sheet); _pickSpecFile(); }),
+            const SizedBox(width: 9),
+            _quickActionTile(Icons.key_rounded, 'Request Secret', () { Navigator.pop(sheet); _requestSecret(); }),
+          ]),
+        ]))));
+  }
+
+  Widget _quickActionTile(IconData icon, String label, VoidCallback onTap) => Expanded(
+    child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(14),
+      child: Container(padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+        decoration: BoxDecoration(color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFF5A4722))),
+        child: Column(children: [
+          Icon(icon, color: cyan, size: 25), const SizedBox(height: 8),
+          Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600)),
+        ]))),
+  );
+
+  Future<void> _pickSpecFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['md', 'txt', 'json', 'yaml', 'yml'], withData: true);
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null) { snack('Could not read the selected specification file.'); return; }
+      final content = utf8.decode(bytes, allowMalformed: true);
+      if (content.length > 30000) { snack('Spec file is too large. Keep it under 30,000 characters.'); return; }
+      setState(() {
+        final prefix = 'Specification: ${file.name}\n\n';
+        composer.text = composer.text.trim().isEmpty ? '$prefix$content' : '${composer.text.trim()}\n\n$prefix$content';
+      });
+      focus.requestFocus();
+    } catch (e) {
+      if (mounted) snack('Could not attach spec: $e');
+    }
+  }
+
+  Future<void> _requestSecret() async {
+    if (historyJobs.isEmpty) { snack('Pehle ek job queue karein, phir us job ke liye secret request kar sakte hain.'); return; }
+    final name = TextEditingController();
+    final reason = TextEditingController();
+    final jobId = historyJobs.first['id'] as String?;
+    if (jobId == null) { snack('No eligible job was found.'); return; }
+    await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+      backgroundColor: const Color(0xFF17131F),
+      title: const Text('Request a secret', style: TextStyle(color: Colors.white)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(labelText: 'Secret name', hintText: 'e.g. API_KEY')),
+        TextField(controller: reason, maxLines: 3, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(labelText: 'Why is it needed?')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final secretName = name.text.trim();
+          if (secretName.isEmpty) return;
+          try {
+            await Supabase.instance.client.from('secrets_requests').insert({
+              'job_id': jobId, 'secret_name': secretName,
+              'description': reason.text.trim(), 'status': 'pending',
+            });
+            if (dialog.mounted) Navigator.pop(dialog);
+            if (mounted) snack('Secret request submitted for approval. Never paste the secret value into chat.');
+          } catch (e) {
+            if (mounted) snack('Secret request failed: $e');
+          }
+        }, child: const Text('Submit request')),
+      ],
+    ));
+    name.dispose(); reason.dispose();
+  }
+
   Future<void> _pickGalleryImage() async {
     try {
       final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 88);
@@ -426,16 +546,19 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
       Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
-        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
+        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('MJ KAI', style: TextStyle(color: Color(0xFFF5C85C), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+          Text('Your personal AI', style: TextStyle(color: Color(0xFF9B96A8), fontSize: 10)),
+        ]),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
-          icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
+          icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF15120B), border: Border.all(color: const Color(0xFFB8841E))),
             child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
         actions: [
           IconButton(tooltip: 'Chat options', onPressed: chatOptions, icon: Container(width: 40, height: 40,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151521), border: Border.all(color: const Color(0xFF302B45))),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF15120B), border: Border.all(color: const Color(0xFF5A4722))),
             child: const Icon(Icons.more_horiz, color: Colors.white))),
           IconButton(tooltip: 'New chat', onPressed: newChat, icon: Container(width: 40, height: 40,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF101A2A), border: Border.all(color: const Color(0xFF367FCB))),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF211A0B), border: Border.all(color: const Color(0xFFF5C85C))),
             child: const Icon(Icons.add_rounded, color: Colors.white, size: 27))),
           const SizedBox(width: 8),
         ]),
@@ -507,21 +630,23 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF263A55))),
               focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: cyan)),
             ))),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 7), child: Align(alignment: Alignment.centerLeft,
-            child: Text('APP FEATURES', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7)))),
-          _drawerFeature(Icons.psychology_outlined, 'Memory'),
-          _drawerFeature(Icons.view_in_ar_outlined, 'AI Models'),
-          _drawerFeature(Icons.cloud_outlined, 'Cloud AI'),
-          _drawerFeature(Icons.smartphone_outlined, 'Local AI'),
-          _drawerFeature(Icons.task_alt_outlined, 'Tasks & Automation'),
-          _drawerFeature(Icons.folder_open_rounded, 'Projects'),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
-          Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
-            const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
-            IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
-              onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
-          ])),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
+            _drawerGrid('ACTIONS', const [
+              (Icons.queue_rounded, 'Queue'), (Icons.play_circle_outline, 'Running'), (Icons.receipt_long_outlined, 'Logs'),
+              (Icons.fact_check_outlined, 'Approvals'), (Icons.view_in_ar_outlined, 'Models'), (Icons.code_rounded, 'Repo'),
+              (Icons.rocket_launch_outlined, 'Deploy'), (Icons.history_rounded, 'History'), (Icons.settings_outlined, 'Settings'),
+            ]),
+            _drawerGrid('CONTROLS', const [
+              (Icons.add_task_rounded, 'New Job'), (Icons.play_arrow_rounded, 'Resume'), (Icons.pause_rounded, 'Pause'),
+              (Icons.refresh_rounded, 'Retry'), (Icons.verified_outlined, 'Verify'), (Icons.key_outlined, 'Secrets'),
+              (Icons.notifications_outlined, 'Notify'), (Icons.delete_sweep_outlined, 'Clear'), (Icons.lock_outline, 'Lock'),
+            ]),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
+              const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
+              IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
+                onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
+            ])),
             for (final job in historyJobs.where((job) =>
               (job['prompt'] as String? ?? '').toLowerCase().contains(historySearch.text.toLowerCase())))
               ListTile(
@@ -565,6 +690,58 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ])),
       ),
     );
+  }
+
+  Widget _drawerGrid(String title, List<(IconData, String)> items) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: .8))),
+      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 3,
+        mainAxisSpacing: 7, crossAxisSpacing: 7, childAspectRatio: 1.35,
+        children: items.map((item) => InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _handleDrawerAction(item.$2),
+          child: Container(decoration: BoxDecoration(
+            color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF51401F))),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(item.$1, color: cyan, size: 19), const SizedBox(height: 4),
+              Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 9, fontWeight: FontWeight.w600)),
+            ])),
+        )).toList(),
+      ),
+    ]),
+  );
+
+  void _handleDrawerAction(String action) {
+    setState(() => drawerOpen = false);
+    switch (action) {
+      case 'Models':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
+        break;
+      case 'Settings':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+        break;
+      case 'History':
+      case 'Queue':
+      case 'Running':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
+        break;
+      case 'New Job':
+        newChat();
+        focus.requestFocus();
+        break;
+      case 'Clear':
+        newChat();
+        break;
+      case 'Lock':
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
+        break;
+      default:
+        snack('$action is not connected to a backend action yet.');
+    }
   }
 
   Widget _drawerFeature(IconData icon, String label) => InkWell(
@@ -675,7 +852,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(color: const Color(0xFF090910), borderRadius: BorderRadius.circular(27)),
           child: Row(children: [
-            IconButton(tooltip: 'Attach', onPressed: listening ? null : attachments, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
+            IconButton(tooltip: 'Attach', onPressed: listening ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
             Expanded(child: listening
               ? const Padding(padding: EdgeInsets.symmetric(vertical: 11), child: Text('Aap boliye, main sun raha hoon...', style: TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
               : TextField(controller: composer, focusNode: focus, minLines: 1, maxLines: 5,

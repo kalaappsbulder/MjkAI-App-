@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'chat_screen.dart';
 import 'mjkai_logo.dart';
+import 'pin_lock_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -11,6 +11,7 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
+  final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _hidePassword = true;
@@ -20,6 +21,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   void dispose() {
+    _fullName.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -28,25 +30,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Future<void> _continueToChat() async {
     final email = _email.text.trim();
     final password = _password.text;
-    if (email.isEmpty || password.length < 6) {
-      setState(() => _error = 'Enter a valid email and password (at least 6 characters).');
+    if (email.isEmpty || password.length < 6 || (_creatingAccount && _fullName.text.trim().isEmpty)) {
+      setState(() => _error = 'Enter your name, a valid email and a password (at least 6 characters).');
       return;
     }
     setState(() { _busy = true; _error = null; });
     try {
       final auth = Supabase.instance.client.auth;
       if (_creatingAccount) {
-        final result = await auth.signUp(email: email, password: password);
+        final result = await auth.signUp(email: email, password: password, data: {'full_name': _fullName.text.trim()});
         if (result.session == null) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Account created. Check your email to confirm, then sign in.')));
           if (mounted) setState(() => _creatingAccount = false);
         } else if (mounted) {
-          Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+          Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
         }
       } else {
         await auth.signInWithPassword(email: email, password: password);
-        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
       }
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -76,14 +78,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const cyan = Color(0xFF48D8F5);
-    const violet = Color(0xFF8B6CFF);
+    const cyan = Color(0xFFF5C85C);
+    const violet = Color(0xFFB8841E);
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xFF090D1B), Color(0xFF11152C), Color(0xFF090D1B)],
+            colors: [Color(0xFF000000), Color(0xFF090909), Color(0xFF000000)],
           ),
         ),
         child: Stack(children: [
@@ -100,10 +102,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 const Text('YOUR PERSONAL AI', textAlign: TextAlign.center,
                   style: TextStyle(color: cyan, fontSize: 10, letterSpacing: 3, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 48),
-                const Text('Welcome back', style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w700)),
+                Text(_creatingAccount ? 'Create your account' : 'Welcome back', style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                const Text('Sign in to your MjkAI account.', style: TextStyle(color: Color(0xFF9BA8BE), fontSize: 14)),
+                Text(_creatingAccount ? 'Set up your MjkAI profile.' : 'Sign in to your MjkAI account.', style: const TextStyle(color: Color(0xFF9BA8BE), fontSize: 14)),
                 const SizedBox(height: 30),
+                if (_creatingAccount) ...[
+                  _fieldLabel('Full name'),
+                  const SizedBox(height: 9),
+                  _input(_fullName, 'Your full name', Icons.person_outline_rounded),
+                  const SizedBox(height: 20),
+                ],
                 _fieldLabel('Email address'),
                 const SizedBox(height: 9),
                 _input(_email, 'name@example.com', Icons.mail_outline_rounded),
@@ -136,7 +144,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 )),
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 14), child: Text(_error!, style: const TextStyle(color: Color(0xFFFF7B86), fontSize: 12))),
                 const SizedBox(height: 26),
-                _gradientButton(_busy ? 'PLEASE WAIT...' : (_creatingAccount ? 'CREATE ACCOUNT' : 'SIGN IN'), [const Color(0xFF147EBD), const Color(0xFF2861D8), const Color(0xFF7650D9)], _busy ? () {} : _continueToChat),
+                _gradientButton(_busy ? 'PLEASE WAIT...' : (_creatingAccount ? 'CREATE ACCOUNT' : 'SIGN IN'), [const Color(0xFFF5C85C), const Color(0xFFD99F2B), const Color(0xFFB8841E)], _busy ? () {} : _continueToChat),
                 const SizedBox(height: 15),
                 Center(child: TextButton(
                   onPressed: _busy ? null : () => setState(() { _creatingAccount = !_creatingAccount; _error = null; }),
@@ -152,7 +160,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 const SizedBox(height: 19),
                 _googleButton(_busy ? () {} : _signInWithGoogle),
                 const SizedBox(height: 28),
-                const Text('Secure access to your personal AI.', textAlign: TextAlign.center,
+                const Text('PRIVATE. PERSONAL. YOURS.', textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF697790), fontSize: 11)),
               ],
             )),
@@ -170,9 +178,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         hintStyle: const TextStyle(color: Color(0xFF74829B)), border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 17))),
   );
   BoxDecoration _fieldDecoration() => BoxDecoration(
-    color: const Color(0xC0182035), borderRadius: BorderRadius.circular(15),
-    border: Border.all(color: const Color(0xFF3A4967)),
-    boxShadow: [BoxShadow(color: const Color(0xFF4B65A8).withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
+    color: const Color(0xFF101010), borderRadius: BorderRadius.circular(15),
+    border: Border.all(color: const Color(0xFF5A4722)),
+    boxShadow: [BoxShadow(color: const Color(0xFFF5C85C).withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
   );
   Widget _gradientButton(String label, List<Color> colors, VoidCallback action) => Container(
     decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: colors),

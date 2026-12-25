@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'splash_screen.dart';
 import 'welcome_screen.dart';
-import 'chat_screen.dart';
+import 'pin_lock_screen.dart';
 
 const supabaseUrl = 'https://wvenonpabtkddqktnvgd.supabase.co';
 const supabasePublishableKey = 'sb_publishable_V80psEZ30Xe-WBa_Z4yt7A_2TRgeLg0';
@@ -42,7 +42,7 @@ class AuthGate extends StatelessWidget {
       stream: auth.onAuthStateChange,
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? auth.currentSession;
-        return session == null ? const WelcomeScreen() : const ChatScreen();
+        return session == null ? const WelcomeScreen() : const PinLockScreen();
       },
     );
   }
