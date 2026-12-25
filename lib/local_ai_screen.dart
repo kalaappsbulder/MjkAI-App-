@@ -91,7 +91,7 @@ class _LocalAiScreenState extends State<LocalAiScreen> {
                 const Icon(Icons.chevron_right, color: _muted),
               ]),
               const SizedBox(height: 13),
-              const Text('Qwen 3 4B can be added when its model files are available and device compatibility is checked.',
+              const Text('The MjkAI-1 local model will appear here after its files and inference runtime are connected.',
                 style: TextStyle(color: _muted, fontSize: 11, height: 1.45)),
               const SizedBox(height: 12),
               OutlinedButton.icon(
