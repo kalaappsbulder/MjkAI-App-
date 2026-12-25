@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'services/backend_api.dart';
 
 const _bg = Color(0xFF050509);
 const _panel = Color(0xFF111321);
@@ -92,6 +93,39 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
             onPressed: () => _notice('Secure cloud account connection will be integrated with the backend.'),
             icon: const Icon(Icons.link_rounded, size: 17), label: const Text('Connect'))),
         ]),
+      ),
+      const SizedBox(height: 18),
+      const Text('Live Cloud Availability', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 9),
+      FutureBuilder<List<Map<String, dynamic>>>(
+        future: MjkAiBackend.instance.getProviders(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(color: _cyan)));
+          }
+          if (snapshot.hasError) {
+            return Text('Cloud status unavailable: ${snapshot.error}', style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 11));
+          }
+          final providers = snapshot.data ?? const <Map<String, dynamic>>[];
+          if (providers.isEmpty) return const Text('No cloud models are configured.', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11));
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF28283B))),
+            child: Column(children: [
+              for (int i = 0; i < providers.length; i++) ...[
+                Row(children: [
+                  Icon(Icons.circle, size: 8, color: providers[i]['is_available'] == true ? const Color(0xFF42D99A) : const Color(0xFFFFB45E)),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text((providers[i]['role'] as String? ?? 'cloud').replaceAll('_', ' ').toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700))),
+                  Text(providers[i]['is_available'] == true ? 'Ready' : 'Standby',
+                    style: TextStyle(color: providers[i]['is_available'] == true ? const Color(0xFF42D99A) : const Color(0xFFFFB45E), fontSize: 10)),
+                ]),
+                if (i != providers.length - 1) const Divider(color: Color(0xFF29283A), height: 14),
+              ],
+            ]),
+          );
+        },
       ),
       const SizedBox(height: 20),
       Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(
