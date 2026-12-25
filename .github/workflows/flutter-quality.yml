@@ -32,22 +32,19 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path('android/app/src/main/AndroidManifest.xml')
-          if manifest.exists():
-              source = manifest.read_text()
-              permissions = [
-                  'android.permission.INTERNET',
-                  'android.permission.RECORD_AUDIO',
-                  'android.permission.MODIFY_AUDIO_SETTINGS',
-              ]
-              for permission in permissions:
-                  tag = f'<uses-permission android:name="{permission}"/>'
-                  if tag not in source:
-                      source = source.replace('<manifest ', '<manifest ' , 1)
-                      source = source.replace('>', '>', 1)
-                      source = source.replace('<application', f'{tag}\\n    <application', 1)
-              manifest.write_text(source)
-          else:
+          if not manifest.exists():
               raise SystemExit('Android manifest was not generated')
+          source = manifest.read_text()
+          permissions = [
+              'android.permission.INTERNET',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
+          ]
+          for permission in permissions:
+              tag = f'<uses-permission android:name="{permission}"/>'
+              if tag not in source:
+                  source = source.replace('<application', tag + chr(10) + '    <application', 1)
+          manifest.write_text(source)
           PY
       - name: Set Android compile SDK
         run: |
