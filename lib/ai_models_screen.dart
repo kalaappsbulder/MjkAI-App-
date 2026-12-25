@@ -106,7 +106,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           if (snapshot.hasError) {
             return Text('Cloud status unavailable: ${snapshot.error}', style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 11));
           }
-          final providers = snapshot.data ?? const <Map<String, dynamic>>[];
+          final providers = (snapshot.data ?? const <Map<String, dynamic>>[]).take(16).toList();
           if (providers.isEmpty) return const Text('No cloud models are configured.', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11));
           return Container(
             padding: const EdgeInsets.all(12),
