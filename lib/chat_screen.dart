@@ -23,7 +23,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final messages = <_ChatMessage>[];
   late final AnimationController glow;
   Timer? silenceTimer;
-  bool listening = false, editing = false;
+  bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
   @override
@@ -170,32 +170,152 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final hasText = composer.text.trim().isNotEmpty;
-    return Scaffold(backgroundColor: bg, appBar: AppBar(
-      backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
-      leading: IconButton(tooltip: 'Drawer — next step', onPressed: () => snack('Left drawer agle step mein banayenge'),
-        icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
-          child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
-      actions: [
-        IconButton(tooltip: 'Chat options', onPressed: chatOptions, icon: Container(width: 40, height: 40,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151521), border: Border.all(color: const Color(0xFF302B45))),
-          child: const Icon(Icons.more_horiz, color: Colors.white))),
-        IconButton(tooltip: 'New chat', onPressed: newChat, icon: Container(width: 40, height: 40,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF101A2A), border: Border.all(color: const Color(0xFF367FCB))),
-          child: const Icon(Icons.add_rounded, color: Colors.white, size: 27))),
-        const SizedBox(width: 8),
-      ]),
-      body: SafeArea(child: Column(children: [
-        Expanded(child: messages.isEmpty ? const SizedBox.expand() : ListView.builder(controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20), itemCount: messages.length,
-          itemBuilder: (context, i) => messageBubble(i, messages[i]))),
-        if (editing) Container(margin: const EdgeInsets.fromLTRB(16, 4, 16, 0), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(color: const Color(0xFF211B30), borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [const Icon(Icons.edit, size: 15, color: violet), const SizedBox(width: 8),
-            const Expanded(child: Text('Editing message', style: TextStyle(color: Colors.white70, fontSize: 12))),
-            TextButton(onPressed: () { setState(() { editing = false; editingIndex = null; composer.clear(); }); focus.unfocus(); }, child: const Text('Cancel'))])),
-        composerBox(hasText),
-      ])));
+    final screenWidth = MediaQuery.of(context).size.width;
+    final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0);
+    return Stack(clipBehavior: Clip.hardEdge, children: [
+      Scaffold(backgroundColor: bg, appBar: AppBar(
+        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
+        leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
+          icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
+            child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
+        actions: [
+          IconButton(tooltip: 'Chat options', onPressed: chatOptions, icon: Container(width: 40, height: 40,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151521), border: Border.all(color: const Color(0xFF302B45))),
+            child: const Icon(Icons.more_horiz, color: Colors.white))),
+          IconButton(tooltip: 'New chat', onPressed: newChat, icon: Container(width: 40, height: 40,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF101A2A), border: Border.all(color: const Color(0xFF367FCB))),
+            child: const Icon(Icons.add_rounded, color: Colors.white, size: 27))),
+          const SizedBox(width: 8),
+        ]),
+        body: SafeArea(child: Column(children: [
+          Expanded(child: messages.isEmpty ? const SizedBox.expand() : ListView.builder(controller: scroll,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20), itemCount: messages.length,
+            itemBuilder: (context, i) => messageBubble(i, messages[i]))),
+          if (editing) Container(margin: const EdgeInsets.fromLTRB(16, 4, 16, 0), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(color: const Color(0xFF211B30), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [const Icon(Icons.edit, size: 15, color: violet), const SizedBox(width: 8),
+              const Expanded(child: Text('Editing message', style: TextStyle(color: Colors.white70, fontSize: 12))),
+              TextButton(onPressed: () { setState(() { editing = false; editingIndex = null; composer.clear(); }); focus.unfocus(); }, child: const Text('Cancel'))])),
+          composerBox(hasText),
+        ]))),
+      if (drawerOpen) ...[
+        Positioned.fill(child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => drawerOpen = false),
+          child: Container(color: Colors.black.withValues(alpha: .28)))),
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic,
+          left: 0, top: MediaQuery.of(context).padding.top, bottom: 0, width: drawerWidth,
+          child: GestureDetector(
+            onHorizontalDragUpdate: (d) { if (d.delta.dx < -5) setState(() => drawerOpen = false); },
+            child: _buildLeftDrawer(),
+          )),
+      ] else
+        Positioned(left: 0, top: 0, bottom: 0, width: 22,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragUpdate: (d) { if (d.delta.dx > 7) setState(() => drawerOpen = true); },
+            child: const SizedBox.expand())),
+    ]);
   }
+
+  Widget _buildLeftDrawer() {
+    final history = <String>[
+      'MjkAI development', 'Voice assistant setup', 'My coding project', 'Model installation'
+    ];
+    return Material(
+      color: const Color(0xFF07070D),
+      elevation: 18,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight,
+            colors: [Color(0xFF160D27), Color(0xFF090911), Color(0xFF07070D)], stops: [0, .16, 1]),
+          border: const Border(right: BorderSide(color: Color(0xFF302044), width: .8)),
+          boxShadow: [BoxShadow(color: violet.withValues(alpha: .28), blurRadius: 24, spreadRadius: 2, offset: const Offset(5, 0))],
+        ),
+        child: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(14, 10, 12, 12), child: Row(children: [
+            Container(width: 39, height: 39, decoration: BoxDecoration(color: const Color(0xFF101B2B), borderRadius: BorderRadius.circular(12)),
+              child: const Center(child: Text('MK', style: TextStyle(color: cyan, fontWeight: FontWeight.bold, fontSize: 17)))),
+            const SizedBox(width: 10),
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 16)),
+              Text('Your Personal AI', style: TextStyle(color: muted, fontSize: 10)),
+            ])),
+            IconButton(tooltip: 'Live Camera Preview', onPressed: () { setState(() => drawerOpen = false); snack('Live Camera Preview integration pending'); },
+              icon: const Icon(Icons.camera_alt_outlined, color: cyan, size: 21)),
+            IconButton(tooltip: 'Close drawer', onPressed: () => setState(() => drawerOpen = false),
+              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21)),
+          ])),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: TextField(
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Search chats and app features...', hintStyle: const TextStyle(color: muted, fontSize: 12),
+              prefixIcon: const Icon(Icons.search, color: cyan, size: 20), isDense: true,
+              filled: true, fillColor: const Color(0xFF101827),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF263A55))),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: cyan)),
+            ))),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 7), child: Align(alignment: Alignment.centerLeft,
+            child: Text('APP FEATURES', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7)))),
+          _drawerFeature(Icons.psychology_outlined, 'Memory'),
+          _drawerFeature(Icons.view_in_ar_outlined, 'AI Models'),
+          _drawerFeature(Icons.cloud_outlined, 'Cloud AI'),
+          _drawerFeature(Icons.smartphone_outlined, 'Local AI'),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
+            const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
+            IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
+              onPressed: () => snack('Search chats using the search field'), icon: const Icon(Icons.search, color: muted, size: 19)),
+          ])),
+          Expanded(child: ListView(padding: EdgeInsets.zero, children: [
+            for (final chat in history) ListTile(
+              dense: true, contentPadding: const EdgeInsets.only(left: 15, right: 8),
+              leading: const Icon(Icons.chat_bubble_outline, color: muted, size: 18),
+              title: Text(chat, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE5E0EF), fontSize: 12)),
+              trailing: PopupMenuButton<String>(
+                color: const Color(0xFF211B30), icon: const Icon(Icons.more_vert, color: cyan, size: 19),
+                onSelected: (v) {
+                  setState(() => drawerOpen = false);
+                  if (v == 'Delete') snack('Delete conversation confirmation pending');
+                  else snack('$v — chat history integration pending');
+                },
+                itemBuilder: (_) => ['Rename / Edit', 'Link Conversation', 'Continue in New Chat', 'Delete']
+                  .map((v) => PopupMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 13)))).toList(),
+              ),
+              onTap: () => setState(() => drawerOpen = false),
+            ),
+            TextButton(onPressed: () => setState(() => drawerOpen = false),
+              child: const Text('View all conversations', style: TextStyle(color: cyan, fontSize: 12))),
+          ])),
+          const Divider(color: Color(0xFF292238), height: 1),
+          Padding(padding: const EdgeInsets.fromLTRB(8, 10, 8, 12), child: Row(children: [
+            _drawerNav(Icons.person_outline, 'Profile'),
+            _drawerNav(Icons.add, 'New Chat', onTap: () { setState(() => drawerOpen = false); newChat(); }),
+            _drawerNav(Icons.extension_outlined, 'Plugins'),
+            _drawerNav(Icons.settings_outlined, 'Settings'),
+          ])),
+        ])),
+      ),
+    );
+  }
+
+  Widget _drawerFeature(IconData icon, String label) => InkWell(
+    onTap: () { setState(() => drawerOpen = false); snack('$label — feature screen coming next'); },
+    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), child: Row(children: [
+      Icon(icon, color: cyan, size: 21), const SizedBox(width: 13),
+      Text(label, style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 13, fontWeight: FontWeight.w500)),
+      const Spacer(), const Icon(Icons.chevron_right, color: muted, size: 18),
+    ])));
+
+  Widget _drawerNav(IconData icon, String label, {VoidCallback? onTap}) => Expanded(
+    child: InkWell(onTap: onTap ?? () { setState(() => drawerOpen = false); snack('$label screen coming next'); },
+      borderRadius: BorderRadius.circular(11),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 1), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: cyan, size: 20), const SizedBox(height: 4),
+        Text(label, maxLines: 1, style: const TextStyle(color: Color(0xFFD9D3E5), fontSize: 9)),
+      ]))));
 
   Widget messageBubble(int i, _ChatMessage m) {
     if (m.user) return Align(alignment: Alignment.centerRight, child: GestureDetector(onLongPress: () => messageMenu(i),
