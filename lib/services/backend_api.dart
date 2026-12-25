@@ -52,7 +52,7 @@ class MjkAiBackend {
   }
 
 
-  Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 4)}) async {
+  Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 12)}) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       final job = await getJob(id);
