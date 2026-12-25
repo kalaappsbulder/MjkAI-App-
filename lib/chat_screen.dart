@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'live_camera_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -242,7 +243,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 16)),
               Text('Your Personal AI', style: TextStyle(color: muted, fontSize: 10)),
             ])),
-            IconButton(tooltip: 'Live Camera Preview', onPressed: () { setState(() => drawerOpen = false); snack('Live Camera Preview integration pending'); },
+            IconButton(tooltip: 'Live Camera Preview', onPressed: () { setState(() => drawerOpen = false); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveCameraScreen())); },
               icon: const Icon(Icons.camera_alt_outlined, color: cyan, size: 21)),
             IconButton(tooltip: 'Close drawer', onPressed: () => setState(() => drawerOpen = false),
               icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21)),
