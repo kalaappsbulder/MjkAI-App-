@@ -70,6 +70,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
               () async {
                 try {
                   final row = await Supabase.instance.client.from('projects').insert({
+                    'user_id': Supabase.instance.client.auth.currentUser!.id,
                     'name': title,
                     'description': description.text.trim(),
                   }).select().single();
