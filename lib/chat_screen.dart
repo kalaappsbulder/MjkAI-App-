@@ -510,21 +510,23 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF263A55))),
               focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: cyan)),
             ))),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 7), child: Align(alignment: Alignment.centerLeft,
-            child: Text('APP FEATURES', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7)))),
-          _drawerFeature(Icons.psychology_outlined, 'Memory'),
-          _drawerFeature(Icons.view_in_ar_outlined, 'AI Models'),
-          _drawerFeature(Icons.cloud_outlined, 'Cloud AI'),
-          _drawerFeature(Icons.smartphone_outlined, 'Local AI'),
-          _drawerFeature(Icons.task_alt_outlined, 'Tasks & Automation'),
-          _drawerFeature(Icons.folder_open_rounded, 'Projects'),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
-          Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
-            const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
-            IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
-              onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
-          ])),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
+            _drawerGrid('ACTIONS', const [
+              (Icons.queue_rounded, 'Queue'), (Icons.play_circle_outline, 'Running'), (Icons.receipt_long_outlined, 'Logs'),
+              (Icons.fact_check_outlined, 'Approvals'), (Icons.view_in_ar_outlined, 'Models'), (Icons.code_rounded, 'Repo'),
+              (Icons.rocket_launch_outlined, 'Deploy'), (Icons.history_rounded, 'History'), (Icons.settings_outlined, 'Settings'),
+            ]),
+            _drawerGrid('CONTROLS', const [
+              (Icons.add_task_rounded, 'New Job'), (Icons.play_arrow_rounded, 'Resume'), (Icons.pause_rounded, 'Pause'),
+              (Icons.refresh_rounded, 'Retry'), (Icons.verified_outlined, 'Verify'), (Icons.key_outlined, 'Secrets'),
+              (Icons.notifications_outlined, 'Notify'), (Icons.delete_sweep_outlined, 'Clear'), (Icons.lock_outline, 'Lock'),
+            ]),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
+              const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
+              IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
+                onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
+            ])),
             for (final job in historyJobs.where((job) =>
               (job['prompt'] as String? ?? '').toLowerCase().contains(historySearch.text.toLowerCase())))
               ListTile(
@@ -568,6 +570,55 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ])),
       ),
     );
+  }
+
+  Widget _drawerGrid(String title, List<(IconData, String)> items) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: .8))),
+      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 3,
+        mainAxisSpacing: 7, crossAxisSpacing: 7, childAspectRatio: 1.35,
+        children: items.map((item) => InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _handleDrawerAction(item.$2),
+          child: Container(decoration: BoxDecoration(
+            color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF51401F))),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(item.$1, color: cyan, size: 19), const SizedBox(height: 4),
+              Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 9, fontWeight: FontWeight.w600)),
+            ])),
+        )).toList(),
+      ),
+    ]),
+  );
+
+  void _handleDrawerAction(String action) {
+    setState(() => drawerOpen = false);
+    switch (action) {
+      case 'Models':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
+        break;
+      case 'Settings':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+        break;
+      case 'History':
+      case 'Queue':
+      case 'Running':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
+        break;
+      case 'New Job':
+        newChat();
+        focus.requestFocus();
+        break;
+      case 'Clear':
+        newChat();
+        break;
+      default:
+        snack('$action is not connected to a backend action yet.');
+    }
   }
 
   Widget _drawerFeature(IconData icon, String label) => InkWell(
