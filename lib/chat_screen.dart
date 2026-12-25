@@ -20,6 +20,7 @@ import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 import 'projects_screen.dart';
 import 'mjkai_logo.dart';
+import 'pin_lock_screen.dart';
 
 const bg = Color(0xFF000000), panel = Color(0xFF090B0F), violet = Color(0xFF7C5CFF), cyan = Color(0xFFF5C85C), pink = Color(0xFF38BDF8), muted = Color(0xFF9B96A8);
 
@@ -734,6 +735,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         break;
       case 'Clear':
         newChat();
+        break;
+      case 'Lock':
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
         break;
       default:
         snack('$action is not connected to a backend action yet.');
