@@ -25,7 +25,7 @@ Flutter frontend for the MJKAI personal AI assistant.
 
 The chat microphone records speech, places recognized words into the composer and sends the final transcript. When voice input is used, the assistant reply is read aloud automatically. Individual assistant messages also have a Play voice action.
 
-Speech recognition locale follows the device's configured speech locale. Text-to-speech selects a locale from the response script and prefers an installed matching system voice. Voice availability, naturalness, language coverage and microphone permissions depend on the operating system/browser and its installed speech services; the app does not bundle a cloned human voice or a cloud voice provider.
+Speech recognition can use the device language or a language selected from the speech locales installed on the device. Text-to-speech selects a locale from the response script and prefers an installed matching system voice. The generated Android CI build includes microphone and audio permissions. Voice availability, naturalness, language coverage and microphone permissions depend on the operating system/browser and its installed speech services; the app does not bundle a cloned human voice or a cloud voice provider.
 
 ## Remaining integration boundaries
 
