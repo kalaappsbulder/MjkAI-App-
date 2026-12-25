@@ -258,8 +258,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
         return;
       }
+      final systemLocale = await speech.systemLocale();
       setState(() => listening = true);
       await speech.listen(
+        localeId: systemLocale?.localeId,
         listenFor: const Duration(seconds: 55),
         pauseFor: const Duration(seconds: 3),
         partialResults: true,
@@ -299,10 +301,61 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     await Share.share(messages[i].text);
   }
 
+  String _voiceLocaleFor(String text) {
+    if (RegExp(r'[\\u0600-\\u06FF]').hasMatch(text)) {
+      return RegExp(r'[ٹڈڑںھہچژگپ]').hasMatch(text) ? 'ur-PK' : 'ar-SA';
+    }
+    if (RegExp(r'[\\u0900-\\u097F]').hasMatch(text)) return 'hi-IN';
+    if (RegExp(r'[\\u0980-\\u09FF]').hasMatch(text)) return 'bn-BD';
+    if (RegExp(r'[\\u0A00-\\u0A7F]').hasMatch(text)) return 'pa-IN';
+    if (RegExp(r'[\\u4E00-\\u9FFF]').hasMatch(text)) return 'zh-CN';
+    if (RegExp(r'[\\u3040-\\u30FF]').hasMatch(text)) return 'ja-JP';
+    return 'en-US';
+  }
+
   Future<void> _speakMessage(int i) async {
-    await tts.stop();
-    await tts.setSpeechRate(0.48);
-    await tts.speak(messages[i].text);
+    if (i < 0 || i >= messages.length) return;
+    final text = messages[i].text.trim();
+    if (text.isEmpty) return;
+    try {
+      await tts.stop();
+      await tts.setVolume(1.0);
+      await tts.setSpeechRate(0.46);
+      await tts.setPitch(1.0);
+      final locale = _voiceLocaleFor(text);
+      try {
+        await tts.setLanguage(locale);
+      } catch (_) {
+        await tts.setLanguage('en-US');
+      }
+      // Prefer a matching installed system voice; the OS supplies the actual voice quality.
+      try {
+        final dynamic availableVoices = await tts.getVoices;
+        if (availableVoices is List) {
+          final matching = availableVoices.where((voice) =>
+              voice is Map &&
+              (voice['locale']?.toString().toLowerCase() ?? '')
+                  .startsWith(locale.substring(0, 2).toLowerCase())).toList();
+          if (matching.isNotEmpty) {
+            matching.sort((a, b) {
+              final aQuality = (a['quality'] is num) ? (a['quality'] as num).toInt() : 0;
+              final bQuality = (b['quality'] is num) ? (b['quality'] as num).toInt() : 0;
+              return bQuality.compareTo(aQuality);
+            });
+            final selected = matching.first;
+            await tts.setVoice({
+              'name': selected['name'].toString(),
+              'locale': selected['locale'].toString(),
+            });
+          }
+        }
+      } catch (_) {
+        // The platform may not expose a voice catalogue; use its default voice.
+      }
+      await tts.speak(text);
+    } catch (e) {
+      if (mounted) snack('Voice playback unavailable: $e');
+    }
   }
 
   Future<void> _regenerateMessage(int i) async {
