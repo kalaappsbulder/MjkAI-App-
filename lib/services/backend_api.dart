@@ -52,10 +52,11 @@ class MjkAiBackend {
   }
 
 
-  Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 12)}) async {
+  Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 12), void Function(Map<String, dynamic>)? onUpdate}) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       final job = await getJob(id);
+      onUpdate?.call(job);
       final status = (job['status'] as String? ?? '').toLowerCase();
       if (status == 'completed') return job;
       if (status == 'failed' || status == 'cancelled') {
