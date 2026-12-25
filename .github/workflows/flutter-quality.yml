@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: flutter-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze-and-build:
     runs-on: ubuntu-latest
@@ -49,7 +53,13 @@ jobs:
       - name: Build Flutter web
         run: flutter build web --release
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then exit 0; fi
+            echo "APK build attempt ${attempt} failed; retrying after a short wait."
+            sleep $((attempt * 30))
+          done
+          exit 1
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
