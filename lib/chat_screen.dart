@@ -290,8 +290,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     try {
       if (!speechReady) {
         speechReady = await speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            if ((status == 'done' || status == 'notListening') && listening) {
+              setState(() => listening = false);
+            }
+          },
           onError: (error) {
-            if (mounted) snack('Speech recognition error: ' + error.errorMsg);
+            if (mounted) {
+              setState(() => listening = false);
+              snack('Speech recognition error: ' + error.errorMsg);
+            }
           },
         );
       }
