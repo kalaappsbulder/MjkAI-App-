@@ -211,7 +211,7 @@ class ProjectDetailScreen extends StatefulWidget {
 
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTickerProviderStateMixin {
   late final TabController tabs = TabController(length: 4, vsync: this);
-  final chat = <String>[];
+  final chat = <_ProjectChatMessage>[];
   bool chatLoading = true;
   final input = TextEditingController();
 
@@ -223,9 +223,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
 
   Future<void> _loadProjectChat() async {
     try {
-      final rows = await Supabase.instance.client.from('project_messages').select('content')
+      final rows = await Supabase.instance.client.from('project_messages').select('role,content')
         .eq('project_id', widget.project.id).order('created_at');
-      if (mounted) setState(() { chat.addAll((rows as List).map((row) => row['content'] as String)); chatLoading = false; });
+      if (mounted) setState(() { chat.addAll((rows as List).map((row) => _ProjectChatMessage(row['role'] as String, row['content'] as String))); chatLoading = false; });
     } catch (_) {
       if (mounted) setState(() => chatLoading = false);
     }
@@ -261,9 +261,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
       Text('Project conversation', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
       SizedBox(height: 4), Text('Messages here stay inside this project.', style: TextStyle(color: _muted, fontSize: 11)),
     ])) : ListView.builder(padding: const EdgeInsets.all(16), itemCount: chat.length, itemBuilder: (_, i) => Align(
-      alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 9), padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF14233A), borderRadius: BorderRadius.circular(15)),
-        child: Text(chat[i], style: const TextStyle(color: Colors.white)))))),
+      alignment: chat[i].role == 'user' ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(margin: const EdgeInsets.only(bottom: 9), padding: const EdgeInsets.all(12),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .86),
+        decoration: BoxDecoration(color: chat[i].role == 'user' ? const Color(0xFF14233A) : const Color(0xFF171522), borderRadius: BorderRadius.circular(15)),
+        child: Text(chat[i].content, style: const TextStyle(color: Colors.white)))))),
     Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 14), child: Row(children: [
       Expanded(child: TextField(controller: input, style: const TextStyle(color: Colors.white), decoration: InputDecoration(
         hintText: 'Message this project...', hintStyle: const TextStyle(color: _muted, fontSize: 12), filled: true, fillColor: _panel,
@@ -274,23 +276,29 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
         input.clear();
         try {
           final row = await Supabase.instance.client.from('project_messages').insert({
-            'project_id': widget.project.id, 'role': 'user', 'content': content,
+            'project_id': widget.project.id, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'role': 'user', 'content': content,
           }).select('content').single();
-          if (mounted) setState(() => chat.add(row['content'] as String));
+          if (mounted) setState(() => chat.add(_ProjectChatMessage('user', row['content'] as String)));
           final job = await MjkAiBackend.instance.createJob(content, projectId: widget.project.id);
-          if (mounted) setState(() => chat.add('MJKAI is working on this project request...'));
+          if (mounted) setState(() => chat.add(_ProjectChatMessage('assistant', 'MJKAI is working on this project request...')));
           final result = await MjkAiBackend.instance.waitForJob(job['id'] as String);
           final answer = result['result'] as String? ?? 'Task completed.';
           await Supabase.instance.client.from('project_messages').insert({
-            'project_id': widget.project.id, 'role': 'assistant', 'content': answer,
+            'project_id': widget.project.id, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'role': 'assistant', 'content': answer,
             'metadata': {'job_id': job['id']},
           });
           if (mounted) setState(() {
-            final pending = chat.lastIndexOf('MJKAI is working on this project request...');
-            if (pending >= 0) chat[pending] = answer; else chat.add(answer);
+            final pending = chat.lastIndexWhere((m) => m.content == 'MJKAI is working on this project request...');
+            if (pending >= 0) chat[pending] = _ProjectChatMessage('assistant', answer); else chat.add(_ProjectChatMessage('assistant', answer));
           });
         } catch (e) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be saved: $e')));
+          if (mounted) {
+            setState(() {
+              final pending = chat.lastIndexWhere((m) => m.content == 'MJKAI is working on this project request...');
+              if (pending >= 0) chat[pending] = _ProjectChatMessage('assistant', 'I could not finish this request: $e');
+            });
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Project request failed: $e')));
+          }
         }
       }, icon: const Icon(Icons.send_rounded, color: _cyan)),
     ])),
@@ -337,4 +345,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
         const SizedBox(height: 4), Text(value, style: const TextStyle(color: _muted, fontSize: 11, height: 1.4))]))]),
   );
+}
+
+
+class _ProjectChatMessage {
+  const _ProjectChatMessage(this.role, this.content);
+  final String role;
+  final String content;
 }
