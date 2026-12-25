@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+
+const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -6,73 +9,262 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
-  final _composer = TextEditingController();
-  final List<String> _messages = [];
-  void _send() {
-    final value = _composer.text.trim();
-    if (value.isEmpty) return;
-    setState(() { _messages.add(value); _composer.clear(); });
-  }
+class _ChatMessage {
+  _ChatMessage(this.text, this.user) : time = DateTime.now();
+  String text;
+  final bool user;
+  final DateTime time;
+}
+
+class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin {
+  final composer = TextEditingController();
+  final focus = FocusNode();
+  final scroll = ScrollController();
+  final messages = <_ChatMessage>[];
+  late final AnimationController glow;
+  Timer? silenceTimer;
+  bool listening = false, editing = false;
+  int? editingIndex;
+
   @override
-  void dispose() { _composer.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
+    composer.addListener(() { if (mounted) setState(() {}); });
+  }
+
+  @override
+  void dispose() {
+    silenceTimer?.cancel(); glow.dispose(); composer.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+  }
+
+  void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(s), backgroundColor: const Color(0xFF29223D), behavior: SnackBarBehavior.floating));
+
+  void send() {
+    final value = composer.text.trim();
+    if (value.isEmpty) return;
+    setState(() {
+      if (editing && editingIndex != null) {
+        messages[editingIndex!].text = value; editing = false; editingIndex = null;
+      } else { messages.add(_ChatMessage(value, true)); }
+      composer.clear();
+    });
+    focus.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+  }
+
+  void newChat() {
+    setState(() { messages.clear(); composer.clear(); editing = false; editingIndex = null; listening = false; });
+    silenceTimer?.cancel(); focus.unfocus();
+  }
+
+  void startVoice() {
+    focus.unfocus();
+    setState(() => listening = true);
+    // Visual prototype only. Production needs microphone permission, speech-to-text and VAD.
+  }
+
+  void stopVoice({bool sendText = false}) {
+    silenceTimer?.cancel(); setState(() => listening = false);
+    if (sendText && composer.text.trim().isNotEmpty) send();
+  }
+
+  void editMessage(int i) {
+    setState(() { editing = true; editingIndex = i; composer.text = messages[i].text; });
+    focus.requestFocus();
+  }
+
+  void messageMenu(int i) {
+    final user = messages[i].user;
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(spacing: 8, runSpacing: 8, children: user
+        ? [
+          actionChip(Icons.edit_outlined, 'Edit', () { Navigator.pop(ctx); editMessage(i); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
+          actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
+        ]
+        : [
+          actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); snack('Voice playback integration pending'); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
+          actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); snack('AI backend integration pending'); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
+          actionChip(Icons.text_fields, 'Select text', () => Navigator.pop(ctx)),
+          actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
+        ]))));
+  }
+
+  Widget actionChip(IconData icon, String label, VoidCallback tap) => ActionChip(
+    avatar: Icon(icon, size: 18, color: const Color(0xFFD8C7FF)), label: Text(label, style: const TextStyle(color: Colors.white)),
+    backgroundColor: const Color(0xFF302742), side: BorderSide.none, onPressed: tap);
+
+  void moreMessageMenu(int i) {
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+        ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
+        ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white70), title: const Text('Report', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+      ])));
+  }
+
+  void chatOptions() {
+    final opts = <(IconData, String)>[
+      (Icons.drive_file_rename_outline, 'Rename conversation'), (Icons.push_pin_outlined, 'Pin conversation'),
+      (Icons.search, 'Search in conversation'), (Icons.share_outlined, 'Share conversation'),
+      (Icons.download_outlined, 'Export conversation'), (Icons.archive_outlined, 'Archive conversation'),
+      (Icons.delete_outline, 'Delete conversation')
+    ];
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF17131F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(height: 15), const Align(alignment: Alignment.centerLeft, child: Text('Chat options', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17))),
+          ...opts.map((o) => ListTile(contentPadding: EdgeInsets.zero, leading: Icon(o.$1, color: o.$2.startsWith('Delete') ? Colors.redAccent : const Color(0xFFBBA5F2)),
+            title: Text(o.$2, style: const TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); handleOption(o.$2); })),
+        ]))));
+  }
+
+  void handleOption(String option) {
+    if (option == 'Delete conversation') {
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(backgroundColor: const Color(0xFF211B30),
+        title: const Text('Delete conversation?', style: TextStyle(color: Colors.white)),
+        content: const Text('Is demo chat ke messages hata diye jayenge.', style: TextStyle(color: Colors.white70)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () { Navigator.pop(ctx); newChat(); }, child: const Text('Delete', style: TextStyle(color: Colors.redAccent)))]));
+    } else { snack(option + ' — service integration pending'); }
+  }
+
+  void attachments() {
+    final items = <(IconData, String, Color)>[
+      (Icons.photo_library_outlined, 'Gallery', violet), (Icons.camera_alt_outlined, 'Camera', cyan),
+      (Icons.video_library_outlined, 'Video', pink), (Icons.description_outlined, 'Documents', const Color(0xFF69B9FF)),
+      (Icons.grid_on_rounded, 'Excel', const Color(0xFF65D6A1)), (Icons.music_note_rounded, 'Audio', violet),
+      (Icons.folder_open_rounded, 'Files', const Color(0xFFE7BD75)), (Icons.document_scanner_outlined, 'Scan PDF', cyan),
+      (Icons.location_on_outlined, 'Location', const Color(0xFFF08A9A)),
+    ];
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF17131F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 22), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [const Icon(Icons.attach_file, color: violet), const SizedBox(width: 10), const Expanded(child: Text('Attach anything', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold))),
+          IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close, color: Colors.white70))]),
+        const SizedBox(height: 10),
+        GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.05),
+          itemBuilder: (context, i) { final item = items[i]; return InkWell(borderRadius: BorderRadius.circular(17),
+            onTap: () { Navigator.pop(ctx); snack(item.$2 + ' picker integration pending'); },
+            child: Container(decoration: BoxDecoration(color: const Color(0xFF211D2C), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF343047))),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(item.$1, color: item.$3, size: 30), const SizedBox(height: 9),
+                Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))]))); }),
+        const SizedBox(height: 10),
+        ListTile(tileColor: const Color(0xFF211D2C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          leading: const Icon(Icons.folder_copy_outlined, color: violet), title: const Text('Browse files', style: TextStyle(color: Colors.white)),
+          trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: () { Navigator.pop(ctx); snack('File browser integration pending'); }),
+      ]))));
+  }
 
   @override
   Widget build(BuildContext context) {
-    const cyan = Color(0xFF43D5F2);
-    return Scaffold(
-      backgroundColor: const Color(0xFF090D19),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF10172A), elevation: 0,
-        leading: IconButton(onPressed: () {}, icon: const Icon(Icons.menu_rounded, color: Colors.white)),
-        title: const Row(children: [
-          Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.4, fontSize: 17)),
-          SizedBox(width: 9),
-          DecoratedBox(decoration: BoxDecoration(color: Color(0xFF123D42), borderRadius: BorderRadius.all(Radius.circular(20))),
-            child: Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text('ONLINE', style: TextStyle(color: cyan, fontSize: 9, fontWeight: FontWeight.bold)))),
-        ]),
-        actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert, color: Colors.white70))],
-      ),
-      body: Column(children: [
-        Expanded(child: _messages.isEmpty
-          ? Center(child: Padding(padding: const EdgeInsets.all(26), child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(width: 68, height: 68, decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(colors: [Color(0xFF176D9D), Color(0xFF7551C9)]),
-                boxShadow: [BoxShadow(color: cyan.withValues(alpha: .18), blurRadius: 25, spreadRadius: 2)]),
-                child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 32)),
-              const SizedBox(height: 22),
-              const Text('How can I help you?', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 9),
-              const Text('Ask me anything. Let’s get something done.', textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF9AA8BF), fontSize: 13)),
-              const SizedBox(height: 25),
-              Wrap(spacing: 9, runSpacing: 10, alignment: WrapAlignment.center, children: [
-                _suggestion('✦  Explain a topic'), _suggestion('⌘  Help me code'), _suggestion('✎  Write something'),
-              ]),
-            ])))
-          : ListView.builder(padding: const EdgeInsets.all(18), itemCount: _messages.length, itemBuilder: (context, i) => Align(
-              alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(14),
-                constraints: const BoxConstraints(maxWidth: 290), decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFF176D9D), Color(0xFF5546A8)]),
-                  borderRadius: BorderRadius.circular(17)), child: Text(_messages[i], style: const TextStyle(color: Colors.white)))))),
-        Container(padding: const EdgeInsets.fromLTRB(14, 10, 14, 18), decoration: const BoxDecoration(
-          color: Color(0xFF10172A), border: Border(top: BorderSide(color: Color(0xFF26334B)))),
-          child: Row(children: [
-            IconButton(onPressed: () {}, icon: const Icon(Icons.add_circle_outline, color: Color(0xFF91A1BB))),
-            Expanded(child: Container(decoration: BoxDecoration(color: const Color(0xFF192238), borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF34435E))), child: TextField(controller: _composer, style: const TextStyle(color: Colors.white),
-              minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Message MjKAI...', hintStyle: TextStyle(color: Color(0xFF7887A0)),
-                border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 15, vertical: 12))))),
-            const SizedBox(width: 8),
-            Container decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFF16A7D5), Color(0xFF7651D7)]),
-              boxShadow: [BoxShadow(color: Color(0x443CBDEB), blurRadius: 12)]),
-              child: IconButton(onPressed: _send, icon: const Icon(Icons.arrow_upward_rounded, color: Colors.white)),
-          ])),
+    final hasText = composer.text.trim().isNotEmpty;
+    return Scaffold(backgroundColor: bg, appBar: AppBar(
+      backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
+      leading: IconButton(tooltip: 'Drawer — next step', onPressed: () => snack('Left drawer agle step mein banayenge'),
+        icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
+          child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
+      actions: [
+        IconButton(tooltip: 'Chat options', onPressed: chatOptions, icon: Container(width: 40, height: 40,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151521), border: Border.all(color: const Color(0xFF302B45))),
+          child: const Icon(Icons.more_horiz, color: Colors.white))),
+        IconButton(tooltip: 'New chat', onPressed: newChat, icon: Container(width: 40, height: 40,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF101A2A), border: Border.all(color: const Color(0xFF367FCB))),
+          child: const Icon(Icons.add_rounded, color: Colors.white, size: 27))),
+        const SizedBox(width: 8),
       ]),
-    );
+      body: SafeArea(child: Column(children: [
+        Expanded(child: messages.isEmpty ? const SizedBox.expand() : ListView.builder(controller: scroll,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20), itemCount: messages.length,
+          itemBuilder: (context, i) => messageBubble(i, messages[i]))),
+        if (editing) Container(margin: const EdgeInsets.fromLTRB(16, 4, 16, 0), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(color: const Color(0xFF211B30), borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [const Icon(Icons.edit, size: 15, color: violet), const SizedBox(width: 8),
+            const Expanded(child: Text('Editing message', style: TextStyle(color: Colors.white70, fontSize: 12))),
+            TextButton(onPressed: () { setState(() { editing = false; editingIndex = null; composer.clear(); }); focus.unfocus(); }, child: const Text('Cancel'))])),
+        composerBox(hasText),
+      ])));
   }
 
-  Widget _suggestion(String label) => Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-    decoration: BoxDecoration(color: const Color(0xFF151E32), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF35445F))),
-    child: Text(label, style: const TextStyle(color: Color(0xFFC6D4EA), fontSize: 11)));
+  Widget messageBubble(int i, _ChatMessage m) {
+    if (m.user) return Align(alignment: Alignment.centerRight, child: GestureDetector(onLongPress: () => messageMenu(i),
+      child: Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.fromLTRB(15, 13, 15, 8),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .82),
+        decoration: BoxDecoration(color: const Color(0xFF101725), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF202B42))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
+          const SizedBox(height: 5), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
+        ]))));
+    return Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(width: 34, height: 34, margin: const EdgeInsets.only(right: 9, top: 2),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21143A), border: Border.all(color: const Color(0xFF6442A5))),
+        child: const Icon(Icons.auto_awesome, color: Color(0xFFB98AFF), size: 19)),
+      Expanded(child: GestureDetector(onLongPress: () => messageMenu(i), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(width: double.infinity, padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF11111B), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF242238))),
+          child: Text(m.text, style: const TextStyle(color: Color(0xFFF4F0FF), fontSize: 15, height: 1.5))),
+        const SizedBox(height: 9),
+        Wrap(spacing: 18, children: [
+          inlineAction(Icons.volume_up_outlined, () => snack('Voice playback connector pending')),
+          inlineAction(Icons.copy_rounded, () => snack('Copy action ready')),
+          inlineAction(Icons.refresh_rounded, () => snack('AI backend connector pending')),
+          inlineAction(Icons.share_outlined, () => snack('Share action ready')),
+          inlineAction(Icons.more_horiz, () => messageMenu(i)),
+        ]),
+        const SizedBox(height: 3), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
+      ]))),
+    ]));
+  }
+
+  Widget inlineAction(IconData icon, VoidCallback tap) => InkWell(onTap: tap, borderRadius: BorderRadius.circular(8),
+    child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Icon(icon, color: const Color(0xFFAAA3BB), size: 19)));
+
+  Widget composerBox(bool hasText) => Padding(padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
+    child: AnimatedBuilder(animation: glow, builder: (context, child) {
+      final t = glow.value;
+      return Container(padding: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(28),
+          gradient: LinearGradient(begin: Alignment(-1 + 2 * t, -1), end: Alignment(1 - 2 * t, 1),
+            colors: listening ? [violet, cyan, pink, violet] : [const Color(0xFF302448), const Color(0xFF1A263A), const Color(0xFF302044)],
+            stops: listening ? [0, .34, .7, 1] : null),
+          boxShadow: listening ? [BoxShadow(color: violet.withValues(alpha: .32), blurRadius: 25), BoxShadow(color: cyan.withValues(alpha: .2), blurRadius: 32), BoxShadow(color: pink.withValues(alpha: .2), blurRadius: 35)] : []),
+        child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+          decoration: BoxDecoration(color: const Color(0xFF090910), borderRadius: BorderRadius.circular(27)),
+          child: Row(children: [
+            IconButton(tooltip: 'Attach', onPressed: listening ? null : attachments, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
+            Expanded(child: listening
+              ? const Padding(padding: EdgeInsets.symmetric(vertical: 11), child: Text('Aap boliye, main sun raha hoon...', style: TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
+              : TextField(controller: composer, focusNode: focus, minLines: 1, maxLines: 5,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: const InputDecoration(hintText: 'Message...', hintStyle: TextStyle(color: Color(0xFF9A95A7)),
+                    border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
+                  onSubmitted: (_) { if (hasText) send(); })),
+            if (listening) ...[
+              IconButton(tooltip: 'Pause / finish voice', onPressed: () => snack('Silence detection production voice engine se connect hoga'),
+                icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
+              IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
+            ],
+            Container(width: 46, height: 46, decoration: BoxDecoration(shape: BoxShape.circle,
+              color: listening ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
+              border: Border.all(color: listening ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
+              child: IconButton(tooltip: listening ? 'Stop listening' : hasText ? 'Send message' : 'Start voice',
+                onPressed: listening ? () => stopVoice(sendText: true) : hasText ? send : startVoice,
+                icon: Icon(listening ? Icons.stop_rounded : hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded, color: Colors.white, size: 23))),
+            const SizedBox(width: 2),
+          ])),
+      );
+    }));
+
+  String time(DateTime d) => d.hour.toString().padLeft(2, '0') + ':' + d.minute.toString().padLeft(2, '0');
 }
