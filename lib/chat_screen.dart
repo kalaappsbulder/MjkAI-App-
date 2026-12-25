@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
+import 'memory_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -308,6 +309,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       setState(() => drawerOpen = false);
       if (label == 'AI Models') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
+      } else if (label == 'Memory') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MemoryScreen()));
       } else {
         snack('$label — feature screen coming next');
       }
