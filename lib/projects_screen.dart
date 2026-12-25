@@ -190,7 +190,6 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
     }
   }
-  }
 }
 
 class _Project {
