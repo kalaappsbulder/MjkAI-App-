@@ -302,14 +302,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   String _voiceLocaleFor(String text) {
-    if (RegExp(r'[\\u0600-\\u06FF]').hasMatch(text)) {
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
       return RegExp(r'[ٹڈڑںھہچژگپ]').hasMatch(text) ? 'ur-PK' : 'ar-SA';
     }
-    if (RegExp(r'[\\u0900-\\u097F]').hasMatch(text)) return 'hi-IN';
-    if (RegExp(r'[\\u0980-\\u09FF]').hasMatch(text)) return 'bn-BD';
-    if (RegExp(r'[\\u0A00-\\u0A7F]').hasMatch(text)) return 'pa-IN';
-    if (RegExp(r'[\\u4E00-\\u9FFF]').hasMatch(text)) return 'zh-CN';
-    if (RegExp(r'[\\u3040-\\u30FF]').hasMatch(text)) return 'ja-JP';
+    if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return 'hi-IN';
+    if (RegExp(r'[\u0980-\u09FF]').hasMatch(text)) return 'bn-BD';
+    if (RegExp(r'[\u0A00-\u0A7F]').hasMatch(text)) return 'pa-IN';
+    if (RegExp(r'[\u4E00-\u9FFF]').hasMatch(text)) return 'zh-CN';
+    if (RegExp(r'[\u3040-\u30FF]').hasMatch(text)) return 'ja-JP';
     return 'en-US';
   }
 
