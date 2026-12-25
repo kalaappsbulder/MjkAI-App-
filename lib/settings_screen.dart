@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'notifications_screen.dart';
+import 'privacy_security_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -54,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _tile(Icons.notifications_none_rounded, 'Notifications', 'Alerts and activity updates', 'Manage',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
         _tile(Icons.shield_outlined, 'Privacy & Security', 'Permissions and account protection', 'Manage',
-          () => notice('Privacy and security controls will be connected to account services.')),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacySecurityScreen()))),
       ]),
       const SizedBox(height: 18),
       _section('AI PREFERENCES', [
