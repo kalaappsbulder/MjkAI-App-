@@ -18,6 +18,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _language = 'English';
   String _voice = 'Nova';
   String _textStyle = 'Balanced';
+  bool _savingProfile = false;
+
+  Future<void> _editProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final initial = (user?.userMetadata?['full_name'] as String?) ?? user?.email?.split('@').first ?? '';
+    final controller = TextEditingController(text: initial);
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF111321),
+      title: const Text('Edit profile name', style: TextStyle(color: Colors.white)),
+      content: TextField(controller: controller, autofocus: true, maxLength: 80,
+        style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Full name', labelStyle: TextStyle(color: _profileCyan))),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Save'))],
+    ));
+    controller.dispose();
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() => _savingProfile = true);
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'full_name': name}));
+      if (mounted) { setState(() {}); _notice('Profile name updated.'); }
+    } catch (error) {
+      if (mounted) _notice('Profile update failed: $error');
+    } finally {
+      if (mounted) setState(() => _savingProfile = false);
+    }
+  }
 
   void _choose(String title, String current, List<String> choices, ValueChanged<String> onPick) {
     showModalBottomSheet<void>(
@@ -57,7 +83,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
     body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
       GestureDetector(
-        onTap: () => _notice('Personal banner selection will be enabled with gallery upload.'),
+        onTap: _editProfile,
         child: Container(height: 154, padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(23),
             gradient: const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight,
@@ -91,7 +117,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Row(children: [Icon(Icons.verified_rounded, color: _profileCyan, size: 14), SizedBox(width: 5),
               Text('MJKAI ACCOUNT', style: TextStyle(color: _profileCyan, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .7))]),
           ]))),
-          IconButton(onPressed: () => _notice('Edit profile will be connected to account settings.'), icon: const Icon(Icons.edit_outlined, color: _profileCyan)),
+          IconButton(tooltip: 'Edit profile name', onPressed: _savingProfile ? null : _editProfile, icon: _savingProfile ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _profileCyan)) : const Icon(Icons.edit_outlined, color: _profileCyan)),
         ]),
       )),
       const SizedBox(height: 17),
