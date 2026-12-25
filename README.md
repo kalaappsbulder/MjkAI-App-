@@ -1,52 +1,57 @@
-# MjkAI App
+# MJKAI App
 
-Frontend repository for the MjkAI mobile application.
+Flutter frontend source for the MJKAI personal AI assistant.
 
 ## Product direction
 
-MjkAI will have one consistent assistant identity with two execution modes:
+MJKAI has one consistent assistant identity across two execution modes:
 
-- **Local / Offline:** runs a compatible on-device model and local tools.
-- **Cloud / Online:** connects to the MjkAI cloud backend hosted on Railway.
+- **Local / Offline:** a compatible on-device model and local tools.
+- **Cloud / Online:** the MJKAI cloud backend hosted separately on Railway.
 
-Both modes should use the same approved personality, conversation experience, and shared-data design. When a device is offline, cloud synchronization is unavailable until connectivity returns.
+Both modes are intended to share the same personality, project context, conversation experience and account data. Offline devices synchronize when connectivity returns.
 
-## Frontend approach
+## Frontend status — Step 1
 
-The planned mobile frontend is **Flutter**. Confirm the final framework and platform targets before implementation if the project direction changes.
+The current source includes these screens:
 
-## Screen-by-screen design process
+- Splash and welcome / account entry
+- Main assistant chat and navigation drawer
+- Projects list, project workspace chat, details, tasks and files tabs
+- Local AI, Cloud AI, AI Models and Memory
+- Tasks & Automation
+- Plugins
+- Profile and Settings
+- Notifications preferences and compact auto-dismissing in-app notification component
+- Privacy & Security, Sync & Devices, Storage & Data
+- About MJKAI and Help & Support
+- Live Camera preview
 
-We will design and approve each screen with the project owner before implementing it. No screen's visual design or behavior should be treated as final until approved.
+The Projects entry is available from the chat drawer. Project creation, rename and delete, and project-local chat are currently frontend-local prototype behavior; they are not persisted to the backend yet.
 
-Planned discussion order:
+The compact in-app notification is a reusable UI component. The Notifications screen includes a preview action. Android system notifications and real event delivery still require native notification setup and backend/event wiring.
 
-1. Splash screen
-2. Sign-in / account access
-3. Main assistant chat
-4. Voice interaction
-5. Local / Cloud mode selection
-6. Navigation drawer and task views
-7. Memory and conversation history
-8. Model management
-9. Settings and permissions
+## Important integration boundary
 
-For each screen, agree on:
-- Purpose and user flow
-- Exact text and labels
-- Layout and visual style
-- Buttons and their actions
-- Loading, empty, error, and permission states
-- Offline behavior and accessibility
+Step 1 covers frontend screens, layout and navigation. The following are not yet production-connected:
 
-## Repository safety
+- Authentication and account sessions
+- Persistent project/chat/task storage
+- Cloud API calls, model orchestration and failover
+- On-device model runtime and model downloads
+- Microphone, speech recognition and voice activity detection
+- Provider OAuth / plugin authorization
+- Native Android push/local notifications
+- Device sync, biometric security and file pickers
 
-- Keep large model-weight files out of ordinary Git commits. Store weights in suitable model/object storage and keep download metadata here.
-- Never commit API keys, access tokens, passwords, signing keys, or other secrets.
-- Keep the existing MjkAI backend in its own repository/service; this repository is for the app frontend.
+Do not treat frontend prototype controls as completed backend functionality.
 
-## Current status
+## Build setup
 
-- Repository initialized with this project brief.
-- UI design is **not yet approved**.
-- Implementation will begin after screen-by-screen discussion and approval.
+This repository currently contains Flutter Dart source files only. A Flutter project manifest (pubspec.yaml) and native platform folders are not present yet, so an APK build or device test cannot be run from this repository state. Add/restore the Flutter project scaffolding before running flutter pub get, flutter analyze or an Android build.
+
+## Model storage and secrets
+
+- Keep large model weights out of ordinary Git commits. Use suitable model/object storage or Git LFS where licensing permits.
+- Never commit API keys, access tokens, passwords or signing keys.
+- Keep the backend in its separate repository/service.
