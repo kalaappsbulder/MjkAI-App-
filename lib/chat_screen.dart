@@ -4,6 +4,7 @@ import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
 import 'memory_screen.dart';
 import 'profile_screen.dart';
+import 'plugins_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -14,9 +15,10 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatMessage {
-  _ChatMessage(this.text, this.user) : time = DateTime.now();
+  _ChatMessage(this.text, this.user, {this.pluginRequest}) : time = DateTime.now();
   String text;
   final bool user;
+  final String? pluginRequest;
   final DateTime time;
 }
 
@@ -51,7 +53,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     setState(() {
       if (editing && editingIndex != null) {
         messages[editingIndex!].text = value; editing = false; editingIndex = null;
-      } else { messages.add(_ChatMessage(value, true)); }
+      } else {
+        messages.add(_ChatMessage(value, true));
+        final lower = value.toLowerCase();
+        final plugin = lower.contains('github') ? 'GitHub' :
+          (lower.contains('google drive') || lower.contains('drive')) ? 'Google Drive' :
+          lower.contains('web search') ? 'Web Search' :
+          lower.contains('automation') ? 'Automation' : null;
+        if (plugin != null && (lower.contains('connect') || lower.contains('jod') || lower.contains('link'))) {
+          messages.add(_ChatMessage('Bilkul! $plugin connect karne ke liye aapki permission zaroori hai. Neeche connection request review karke approve karein.', false, pluginRequest: plugin));
+        }
+      }
       composer.clear();
     });
     focus.unfocus();
@@ -300,7 +312,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
             }),
             _drawerNav(Icons.add, 'New Chat', onTap: () { setState(() => drawerOpen = false); newChat(); }),
-            _drawerNav(Icons.extension_outlined, 'Plugins'),
+            _drawerNav(Icons.extension_outlined, 'Plugins', onTap: () {
+              setState(() => drawerOpen = false);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+            }),
             _drawerNav(Icons.settings_outlined, 'Settings'),
           ])),
         ])),
@@ -349,7 +364,36 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       Expanded(child: GestureDetector(onLongPress: () => messageMenu(i), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(width: double.infinity, padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF11111B), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF242238))),
-          child: Text(m.text, style: const TextStyle(color: Color(0xFFF4F0FF), fontSize: 15, height: 1.5))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(m.text, style: const TextStyle(color: Color(0xFFF4F0FF), fontSize: 15, height: 1.5)),
+            if (m.pluginRequest != null) ...[
+              const SizedBox(height: 13),
+              Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(
+                color: const Color(0xFF0B172A), borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: const Color(0xFF28466B))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const CircleAvatar(radius: 19, backgroundColor: Color(0xFF26344B),
+                      child: Icon(Icons.code_rounded, color: Colors.white, size: 22)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Connect ${m.pluginRequest}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      const Text('Review requested access', style: TextStyle(color: muted, fontSize: 11)),
+                    ])),
+                  ]),
+                  const SizedBox(height: 11),
+                  const Text('• Account access after authorization\\n• Use approved data for your requests\\n• Sensitive actions require your approval',
+                    style: TextStyle(color: Color(0xFFC7C3D2), fontSize: 11, height: 1.5)),
+                  const SizedBox(height: 12),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen())),
+                    icon: const Icon(Icons.add), label: const Text('Connect'),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF175BD8), foregroundColor: Colors.white))),
+                  const Text('Authorization screen will open after provider integration is added.',
+                    style: TextStyle(color: muted, fontSize: 10)),
+                ])),
+            ],
+          ])),
         const SizedBox(height: 9),
         Wrap(spacing: 18, children: [
           inlineAction(Icons.volume_up_outlined, () => snack('Voice playback connector pending')),
