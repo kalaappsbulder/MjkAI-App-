@@ -1,5 +1,6 @@
 import 'widgets/mjkai_toast_notification.dart';
 import 'package:flutter/material.dart';
+import 'services/backend_api.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -64,9 +65,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Text('Recent Activity', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
           Spacer(), Text('See all  →', style: TextStyle(color: _cyan, fontSize: 11))]),
         const SizedBox(height: 14),
-        _activity(Icons.code_rounded, 'GitHub connection event', 'Recent connection activity', const Color(0xFFF4F7FF)),
-        const Divider(color: Color(0xFF282438), height: 18),
-        _activity(Icons.chat_bubble_outline, 'AI response received', 'Recent chat activity', _cyan),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: MjkAiBackend.instance.getNotifications(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) return const Padding(
+              padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(color: _cyan)));
+            if (snapshot.hasError) return Text('Could not load activity: ${snapshot.error}',
+              style: const TextStyle(color: _muted, fontSize: 11));
+            final items = snapshot.data ?? const <Map<String, dynamic>>[];
+            if (items.isEmpty) return const Text('No new notifications yet.',
+              style: TextStyle(color: _muted, fontSize: 11));
+            return Column(children: [
+              for (int i = 0; i < items.length; i++) ...[
+                _activity(
+                  items[i]['type'] == 'completed' ? Icons.check_circle_outline :
+                    items[i]['type'] == 'failed' ? Icons.error_outline : Icons.notifications_outlined,
+                  items[i]['title'] as String? ?? 'MJKAI update',
+                  items[i]['body'] as String? ?? '',
+                  items[i]['type'] == 'completed' ? const Color(0xFF00D9A6) :
+                    items[i]['type'] == 'failed' ? const Color(0xFFFF7188) : _cyan),
+                if (i != items.length - 1) const Divider(color: Color(0xFF282438), height: 18),
+              ],
+            ]);
+          },
+        ),
       ])),
       const SizedBox(height: 22),
       const Center(child: Text('MJKAI  •  YOUR PERSONAL AI', style: TextStyle(color: Color(0xFF6F687D), fontSize: 10, letterSpacing: 1.2))),
