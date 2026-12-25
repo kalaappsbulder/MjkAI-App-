@@ -1,0 +1,158 @@
+import 'package:flutter/material.dart';
+import 'chat_screen.dart';
+
+class WelcomeScreen extends StatefulWidget {
+  const WelcomeScreen({super.key});
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _hidePassword = true;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _continueToChat() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const ChatScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const cyan = Color(0xFF48D8F5);
+    const violet = Color(0xFF8B6CFF);
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF090D1B), Color(0xFF11152C), Color(0xFF090D1B)],
+          ),
+        ),
+        child: Stack(children: [
+          Positioned(top: -100, left: -90, child: _glow(240, violet.withValues(alpha: .18))),
+          Positioned(bottom: -110, right: -100, child: _glow(260, cyan.withValues(alpha: .13))),
+          SafeArea(child: Center(child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 24),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 18),
+                const Text('MJ KAI', textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: 4)),
+                const SizedBox(height: 7),
+                const Text('YOUR PERSONAL AI', textAlign: TextAlign.center,
+                  style: TextStyle(color: cyan, fontSize: 10, letterSpacing: 3, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 48),
+                const Text('Welcome back', style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                const Text('Sign in to your MjkAI account.', style: TextStyle(color: Color(0xFF9BA8BE), fontSize: 14)),
+                const SizedBox(height: 30),
+                _fieldLabel('Email address'),
+                const SizedBox(height: 9),
+                _input(_email, 'name@example.com', Icons.mail_outline_rounded),
+                const SizedBox(height: 20),
+                _fieldLabel('Password'),
+                const SizedBox(height: 9),
+                Container(
+                  decoration: _fieldDecoration(),
+                  child: TextField(controller: _password, obscureText: _hidePassword,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.lock_outline_rounded, color: Color(0xFF9AA9C2)),
+                      suffixIcon: IconButton(onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: const Color(0xFF9AA9C2))),
+                      hintText: 'Enter your password', hintStyle: const TextStyle(color: Color(0xFF74829B)),
+                      border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 17),
+                    )),
+                ),
+                const SizedBox(height: 12),
+                const Align(alignment: Alignment.centerRight, child: Text('Forgot password?', style: TextStyle(color: cyan, fontSize: 12, fontWeight: FontWeight.w600))),
+                const SizedBox(height: 26),
+                _gradientButton('SIGN IN', [const Color(0xFF147EBD), const Color(0xFF2861D8), const Color(0xFF7650D9)], _continueToChat),
+                const SizedBox(height: 15),
+                Center(child: TextButton(
+                  onPressed: _continueToChat,
+                  child: const Text.rich(TextSpan(children: [
+                    TextSpan(text: "Don't have an account? ", style: TextStyle(color: Color(0xFF9BA8BE))),
+                    TextSpan(text: 'Create an account', style: TextStyle(color: cyan, fontWeight: FontWeight.w700)),
+                  ])),
+                )),
+                const SizedBox(height: 17),
+                Row(children: const [Expanded(child: Divider(color: Color(0xFF35405A))), Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14), child: Text('OR', style: TextStyle(color: Color(0xFF8794AB), fontSize: 11))),
+                  Expanded(child: Divider(color: Color(0xFF35405A)))]),
+                const SizedBox(height: 19),
+                _googleButton(_continueToChat),
+                const SizedBox(height: 28),
+                const Text('Secure access to your personal AI.', textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF697790), fontSize: 11)),
+              ],
+            )),
+          ))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) => Text(text, style: const TextStyle(color: Color(0xFFDCE4F4), fontSize: 13, fontWeight: FontWeight.w600));
+  Widget _input(TextEditingController c, String hint, IconData icon) => Container(
+    decoration: _fieldDecoration(),
+    child: TextField(controller: c, keyboardType: TextInputType.emailAddress, style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(prefixIcon: Icon(icon, color: const Color(0xFF9AA9C2)), hintText: hint,
+        hintStyle: const TextStyle(color: Color(0xFF74829B)), border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 17))),
+  );
+  BoxDecoration _fieldDecoration() => BoxDecoration(
+    color: const Color(0xC0182035), borderRadius: BorderRadius.circular(15),
+    border: Border.all(color: const Color(0xFF3A4967)),
+    boxShadow: [BoxShadow(color: const Color(0xFF4B65A8).withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
+  );
+  Widget _gradientButton(String label, List<Color> colors, VoidCallback action) => Container(
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: colors),
+      boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 7))]),
+    child: Material(color: Colors.transparent, child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
+      child: const Padding(padding: EdgeInsets.symmetric(vertical: 17), child: Center(child: Text('SIGN IN',
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)))))),
+  );
+  Widget _googleButton(VoidCallback action) => Material(
+    color: Colors.white, borderRadius: BorderRadius.circular(15), elevation: 5,
+    shadowColor: const Color(0xFF5D7DCE).withValues(alpha: .25),
+    child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        SizedBox(width: 23, height: 23, child: CustomPaint(painter: _GoogleGMark())),
+        const SizedBox(width: 13),
+        const Text('Continue with Google', style: TextStyle(color: Color(0xFF202638), fontWeight: FontWeight.w700, fontSize: 14)),
+      ]))),
+  );
+  Widget _glow(double size, Color color) => Container(width: size, height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: color, blurRadius: 90, spreadRadius: 30)]));
+}
+
+class _GoogleGMark extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final segments = <(Color, double, double)>[
+      (const Color(0xFF4285F4), -0.45, 1.45),
+      (const Color(0xFF34A853), 1.05, 1.35),
+      (const Color(0xFFFBBC05), 2.35, 1.05),
+      (const Color(0xFFEA4335), 3.35, 1.35),
+    ];
+    for (final s in segments) {
+      final p = Paint()..color = s.$1..style = PaintingStyle.stroke..strokeWidth = size.width * .19..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect.deflate(size.width * .11), s.$2, s.$3, false, p);
+    }
+    final blue = Paint()..color = const Color(0xFF4285F4)..strokeWidth = size.width * .19..strokeCap = StrokeCap.butt;
+    canvas.drawLine(Offset(size.width*.52, size.height*.5), Offset(size.width*.96, size.height*.5), blue);
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
