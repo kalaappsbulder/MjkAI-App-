@@ -5,6 +5,9 @@ on:
     paths:
       - 'lib/**'
       - 'test/**'
+      - 'web/**'
+      - 'Dockerfile'
+      - 'nginx.conf'
       - 'pubspec.yaml'
       - '.github/workflows/flutter-ci.yml'
   pull_request:
@@ -24,3 +27,5 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
+      - name: Build web release
+        run: flutter build web --release --pwa-strategy=none
