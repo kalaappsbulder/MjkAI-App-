@@ -43,6 +43,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
   bool speechReady = false;
+  bool speakNextReply = false;
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
@@ -131,7 +132,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             setState(() => pending.text = label);
           },
         );
-        if (mounted) setState(() => pending.text = result['result'] as String? ?? 'Task completed.');
+        if (mounted) {\n          setState(() => pending.text = result['result'] as String? ?? 'Task completed.');\n          if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }\n        }
       } else {
         final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
         if (mounted) {
@@ -141,6 +142,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 .replaceAll(RegExp(r'\n{3,}'), '\n\n')
                 .trim();
           });
+          if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }
         }
       }
     } catch (e) {
@@ -155,6 +157,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Future<void> startVoice() async {
     focus.unfocus();
+    speakNextReply = true;
     try {
       if (!speechReady) {
         speechReady = await speech.initialize(
@@ -205,6 +208,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     await speech.stop();
     if (!mounted) return;
     setState(() => listening = false);
+    if (!sendText) speakNextReply = false;
     if (sendText && composer.text.trim().isNotEmpty) send();
   }
 
@@ -294,7 +298,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   void handleOption(String option) {
     if (option == 'Share conversation' || option == 'Export conversation') {
-      final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\\n\\n');
+      final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\n\n');
       if (transcript.isNotEmpty) Share.share(transcript);
       return;
     }
@@ -548,7 +552,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     return Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(width: 34, height: 34, margin: const EdgeInsets.only(right: 9, top: 2),
         decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21143A), border: Border.all(color: const Color(0xFF6442A5))),
-        child: const Icon(Icons.auto_awesome, color: Color(0xFFB98AFF), size: 19)),
+        child: const MjkAiLogo(size: 34, borderRadius: 17)),
       Expanded(child: GestureDetector(onLongPress: () => messageMenu(i), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(width: double.infinity, padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF11111B), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF242238))),
