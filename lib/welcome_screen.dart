@@ -17,6 +17,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _hidePassword = true;
   bool _creatingAccount = false;
   bool _busy = false;
+  bool _resetBusy = false;
   String? _error;
 
   @override
@@ -60,6 +61,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _signInWithGoogle() async {
+    if (_busy) return;
     setState(() { _busy = true; _error = null; });
     try {
       final redirectTo = kIsWeb ? Uri.base.origin : 'com.mjkai.app://login-callback';
@@ -132,19 +134,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 Align(alignment: Alignment.centerRight, child: TextButton(
-                  onPressed: () async {
+                  onPressed: (_busy || _resetBusy) ? null : () async {
                     final email = _email.text.trim();
                     if (email.isEmpty) { setState(() => _error = 'Enter your email first.'); return; }
+                    setState(() { _resetBusy = true; _error = null; });
                     try {
                       await Supabase.instance.client.auth.resetPasswordForEmail(email, redirectTo: kIsWeb ? Uri.base.origin : 'com.mjkai.app://login-callback');
                       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password reset email sent.')));
                     } on AuthException catch (e) { if (mounted) setState(() => _error = e.message); }
+                    catch (_) { if (mounted) setState(() => _error = 'Password reset could not start. Check your connection.'); }
+                    finally { if (mounted) setState(() => _resetBusy = false); }
                   },
                   child: const Text('Forgot password?', style: TextStyle(color: cyan, fontSize: 12, fontWeight: FontWeight.w600)),
                 )),
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 14), child: Text(_error!, style: const TextStyle(color: Color(0xFFFF7B86), fontSize: 12))),
                 const SizedBox(height: 26),
-                _gradientButton(_busy ? 'PLEASE WAIT...' : (_creatingAccount ? 'CREATE ACCOUNT' : 'SIGN IN'), [const Color(0xFFF5C85C), const Color(0xFFD99F2B), const Color(0xFFB8841E)], _busy ? () {} : _continueToChat),
+                _gradientButton(_busy ? 'PLEASE WAIT...' : (_creatingAccount ? 'CREATE ACCOUNT' : 'SIGN IN'), [const Color(0xFFF5C85C), const Color(0xFFD99F2B), const Color(0xFFB8841E)], _busy ? null : _continueToChat),
                 const SizedBox(height: 15),
                 Center(child: TextButton(
                   onPressed: _busy ? null : () => setState(() { _creatingAccount = !_creatingAccount; _error = null; }),
@@ -158,7 +163,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   padding: EdgeInsets.symmetric(horizontal: 14), child: Text('OR', style: TextStyle(color: Color(0xFF8794AB), fontSize: 11))),
                   Expanded(child: Divider(color: Color(0xFF35405A)))]),
                 const SizedBox(height: 19),
-                _googleButton(_busy ? () {} : _signInWithGoogle),
+                _googleButton(_busy ? null : _signInWithGoogle, loading: _busy),
                 const SizedBox(height: 28),
                 const Text('PRIVATE. PERSONAL. YOURS.', textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF697790), fontSize: 11)),
@@ -182,21 +187,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     border: Border.all(color: const Color(0xFF5A4722)),
     boxShadow: [BoxShadow(color: const Color(0xFFF5C85C).withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
   );
-  Widget _gradientButton(String label, List<Color> colors, VoidCallback action) => Container(
+  Widget _gradientButton(String label, List<Color> colors, VoidCallback? action) => Container(
     decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: colors),
       boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 7))]),
     child: Material(color: Colors.transparent, child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Text(label,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)))))),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (action == null) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+        if (action == null) const SizedBox(width: 10),
+        Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      ])))))),
   );
-  Widget _googleButton(VoidCallback action) => Material(
+  Widget _googleButton(VoidCallback? action, {bool loading = false}) => Material(
     color: Colors.white, borderRadius: BorderRadius.circular(15), elevation: 5,
     shadowColor: const Color(0xFF5D7DCE).withValues(alpha: .25),
     child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        SizedBox(width: 23, height: 23, child: CustomPaint(painter: _GoogleGMark())),
+        if (loading) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF202638)))
+        else SizedBox(width: 23, height: 23, child: CustomPaint(painter: _GoogleGMark())),
         const SizedBox(width: 13),
-        const Text('Continue with Google', style: TextStyle(color: Color(0xFF202638), fontWeight: FontWeight.w700, fontSize: 14)),
+        Text(loading ? 'Connecting to Google...' : 'Continue with Google', style: const TextStyle(color: Color(0xFF202638), fontWeight: FontWeight.w700, fontSize: 14)),
       ]))),
   );
   Widget _glow(double size, Color color) => Container(width: size, height: size,
