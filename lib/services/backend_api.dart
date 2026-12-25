@@ -79,10 +79,6 @@ class MjkAiBackend {
     return reply.trim();
   }
 
-  Future<List<Map<String, dynamic>>> getProviders() async {
-    final result = await _request('GET', '/api/providers');
-    return (result['providers'] as List? ?? const []).cast<Map<String, dynamic>>();
-  }
 
   Future<List<Map<String, dynamic>>> getNotifications() async {
     final result = await _request('GET', '/api/notifications');
