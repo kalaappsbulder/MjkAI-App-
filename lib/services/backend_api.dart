@@ -67,6 +67,18 @@ class MjkAiBackend {
     throw TimeoutException('MJKAI is still working. Check Tasks & Automation for the latest status.');
   }
 
+  Future<String> sendChatMessage(String prompt, {List<Map<String, String>> history = const []}) async {
+    final result = await _request('POST', '/api/chat', body: {
+      'prompt': prompt,
+      'history': history,
+    });
+    final reply = result['reply'];
+    if (reply is! String || reply.trim().isEmpty) {
+      throw StateError('MjkAI returned an empty response.');
+    }
+    return reply.trim();
+  }
+
   Future<List<Map<String, dynamic>>> getProviders() async {
     final result = await _request('GET', '/api/providers');
     return (result['providers'] as List? ?? const []).cast<Map<String, dynamic>>();
