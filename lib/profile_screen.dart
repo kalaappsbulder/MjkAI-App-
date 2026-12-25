@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'welcome_screen.dart';
+import 'mjkai_logo.dart';
+import 'settings_screen.dart';
 
 const _profileBg = Color(0xFF050509);
 const _profileCyan = Color(0xFF00D9FF);
@@ -42,7 +46,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     appBar: AppBar(
       backgroundColor: _profileBg, foregroundColor: Colors.white, elevation: 0,
       title: const Text('MY PROFILE', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
-      actions: [IconButton(onPressed: () => _notice('Profile settings'), icon: const Icon(Icons.more_horiz_rounded))],
+      actions: [IconButton(tooltip: 'Profile settings', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())), icon: const Icon(Icons.more_horiz_rounded))],
     ),
     body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
       GestureDetector(
@@ -56,21 +60,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Stack(children: [
             Positioned(left: -12, top: 0, bottom: 0, child: Icon(Icons.hub_rounded, size: 142, color: _profileCyan.withValues(alpha: .16))),
             Positioned(right: -12, top: 0, bottom: 0, child: Icon(Icons.memory_rounded, size: 120, color: _profileViolet.withValues(alpha: .12))),
-            const Align(alignment: Alignment.center, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.change_history_rounded, color: _profileCyan, size: 48),
-              SizedBox(width: 12),
-              Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('MJKAI', style: TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: 2.2)),
-                SizedBox(height: 5),
-                Text('— YOUR PERSONAL AI —', style: TextStyle(color: Color(0xFFE5E9FF), fontSize: 9, letterSpacing: 2.0, fontWeight: FontWeight.w700)),
-              ]),
-            ])),
+            const Align(alignment: Alignment.center, child: MjkAiLogo(size: 126, borderRadius: 16)),
             Positioned(right: 0, top: 0, child: Icon(Icons.edit_outlined, color: Colors.white.withValues(alpha: .55), size: 16)),
           ]),
         ),
       ),
-      Transform.translate(offset: const Offset(0, -2), child: Container(
-        padding: const EdgeInsets.fromLTRB(15, 0, 15, 16),
+      Transform.translate(offset: const Offset(0, -30), child: Container(
+        padding: const EdgeInsets.fromLTRB(15, 8, 15, 16),
         decoration: BoxDecoration(color: const Color(0xFF0D0E18), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
           border: Border.all(color: const Color(0xFF292B43))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -123,7 +119,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _ProfileRow(icon: Icons.download_outlined, title: 'Export Account Data', subtitle: 'Export your account information', tint: _profileViolet,
           onTap: () => _notice('Account data export will be available after backend integration.')),
         _ProfileRow(icon: Icons.logout_rounded, title: 'Sign Out', subtitle: 'Sign out from this device', tint: const Color(0xFFFF7185),
-          onTap: () => _notice('Sign out will be connected to authentication.')),
+          onTap: () async {
+            try {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                  (route) => false,
+                );
+              }
+            } catch (error) {
+              _notice('Sign out failed: $error');
+            }
+          }),
       ]),
       const SizedBox(height: 20),
       const Text('MJKAI  •  PERSONAL AI ACCOUNT', textAlign: TextAlign.center,

@@ -10,6 +10,10 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.8.4
   http: ^1.2.2
+  speech_to_text: ^7.3.0
+  flutter_tts: ^4.2.3
+  share_plus: ^10.1.4
+  image_picker: ^1.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

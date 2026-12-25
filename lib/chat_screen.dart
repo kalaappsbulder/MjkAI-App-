@@ -1,5 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:image_picker/image_picker.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
@@ -11,6 +16,7 @@ import 'local_ai_screen.dart';
 import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 import 'projects_screen.dart';
+import 'mjkai_logo.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -33,8 +39,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final focus = FocusNode();
   final scroll = ScrollController();
   final messages = <_ChatMessage>[];
+  final TextEditingController historySearch = TextEditingController();
+  final FocusNode historySearchFocus = FocusNode();
+  List<Map<String, dynamic>> historyJobs = [];
   late final AnimationController glow;
   Timer? silenceTimer;
+  final stt.SpeechToText speech = stt.SpeechToText();
+  final FlutterTts tts = FlutterTts();
+  bool speechReady = false;
+  bool speakNextReply = false;
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
@@ -43,11 +56,50 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     super.initState();
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
+    unawaited(_loadHistory());
   }
 
   @override
   void dispose() {
-    silenceTimer?.cancel(); glow.dispose(); composer.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+    silenceTimer?.cancel();
+    speech.stop();
+    tts.stop();
+    glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final jobs = await MjkAiBackend.instance.getJobs();
+      if (mounted) setState(() => historyJobs = jobs);
+    } catch (_) {
+      // Keep the drawer usable when history is temporarily unavailable.
+    }
+  }
+
+  void _openHistoryJob(Map<String, dynamic> job) {
+    final prompt = job['prompt'] as String? ?? '';
+    final result = job['result'] as String? ?? job['error'] as String? ??
+        'This task is ${job['status'] ?? 'in progress'}.';
+    setState(() {
+      drawerOpen = false;
+      messages
+        ..clear()
+        ..add(_ChatMessage(prompt, true))
+        ..add(_ChatMessage(result, false));
+    });
+  }
+
+  Future<void> _historyMenuAction(Map<String, dynamic> job, String action) async {
+    final prompt = job['prompt'] as String? ?? '';
+    final result = job['result'] as String? ?? job['error'] as String? ?? '';
+    if (action == 'open') {
+      _openHistoryJob(job);
+    } else if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: prompt));
+      if (mounted) snack('Prompt copied');
+    } else if (action == 'share') {
+      await Share.share('MjkAI task:\n\n$prompt\n\n$result');
+    }
   }
 
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -80,37 +132,67 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     });
   }
 
+  bool _isBackgroundTask(String prompt) {
+    final value = prompt.toLowerCase();
+    return RegExp(r'\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project|bana do|banao|banana hai|banani hai|theek karo|theek kar do|repair|website)\b').hasMatch(value);
+  }
+
   Future<void> _submitPromptToBackend(String prompt) async {
+    final history = messages
+        .where((m) => m.text.isNotEmpty && m.text != 'Thinking…')
+        .toList()
+        .reversed
+        .skip(1)
+        .take(12)
+        .toList()
+        .reversed
+        .map((m) => <String, String>{
+              'role': m.user ? 'user' : 'assistant',
+              'content': m.text,
+            })
+        .toList();
+    final pending = _ChatMessage('Thinking…', false);
+    if (mounted) setState(() => messages.add(pending));
     try {
-      final job = await MjkAiBackend.instance.createJob(prompt);
-      if (!mounted) return;
-      setState(() => messages.add(_ChatMessage('MJKAI: Waiting in the MJKAI queue…', false)));
-      final result = await MjkAiBackend.instance.waitForJob(job['id'] as String, onUpdate: (jobState) {
-        if (!mounted) return;
-        final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
-        final label = switch (stage) {
-          'planning' => 'Planning your request…',
-          'coding' => 'Working on the solution…',
-          'reviewing' => 'Reviewing the result…',
-          'completed' => 'Finishing up…',
-          'failed' => 'The task failed.',
-          _ => 'Waiting in the MJKAI queue…',
-        };
-        setState(() {
-          final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
-          if (pending >= 0 && messages[pending].text != 'MJKAI: $label') messages[pending].text = 'MJKAI: $label';
-        });
-      });
-      if (!mounted) return;
-      setState(() {
-        final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
-        if (pending >= 0) messages[pending].text = result['result'] as String? ?? 'Task completed, but no text result was returned.';
-        else messages.add(_ChatMessage(result['result'] as String? ?? 'Task completed.', false));
-      });
-      snack('MJKAI task completed');
+      if (_isBackgroundTask(prompt)) {
+        final job = await MjkAiBackend.instance.createJob(prompt);
+        final result = await MjkAiBackend.instance.waitForJob(
+          job['id'] as String,
+          onUpdate: (jobState) {
+            if (!mounted) return;
+            final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
+            final label = switch (stage) {
+              'planning' => 'Planning…',
+              'coding' => 'Working…',
+              'reviewing' => 'Checking…',
+              'completed' => 'Finishing…',
+              'failed' => 'Task failed.',
+              _ => 'Queued…',
+            };
+            setState(() => pending.text = label);
+          },
+        );
+        if (mounted) {
+          setState(() => pending.text = result['result'] as String? ?? 'Task completed.');
+          if (speakNextReply) {
+            speakNextReply = false;
+            _speakMessage(messages.indexOf(pending));
+          }
+        }
+      } else {
+        final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
+        if (mounted) {
+          setState(() {
+            pending.text = reply
+                .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+                .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+                .trim();
+          });
+          if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }
+        }
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => messages.add(_ChatMessage('I could not reach the cloud worker: $e', false)));
+      if (mounted) setState(() => pending.text = 'MjkAI se rabta nahi ho saka: $e');
     }
   }
 
@@ -119,15 +201,89 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel(); focus.unfocus();
   }
 
-  void startVoice() {
+  Future<void> startVoice() async {
     focus.unfocus();
-    setState(() => listening = true);
-    // Visual prototype only. Production needs microphone permission, speech-to-text and VAD.
+    speakNextReply = true;
+    try {
+      if (!speechReady) {
+        speechReady = await speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            if ((status == 'done' || status == 'notListening') && listening) {
+              setState(() => listening = false);
+            }
+          },
+          onError: (error) {
+            if (mounted) {
+              setState(() => listening = false);
+              snack('Microphone error: ${error.errorMsg}');
+            }
+          },
+        );
+      }
+      if (!speechReady) {
+        speakNextReply = false;
+        snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
+        return;
+      }
+      setState(() => listening = true);
+      await speech.listen(
+        listenFor: const Duration(seconds: 55),
+        pauseFor: const Duration(seconds: 3),
+        partialResults: true,
+        onResult: (result) {
+          if (!mounted) return;
+          composer.text = result.recognizedWords;
+          if (result.finalResult && composer.text.trim().isNotEmpty) {
+            speech.stop();
+            setState(() => listening = false);
+            send();
+          }
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => listening = false);
+        snack('Voice start nahi ho saki: $e');
+      }
+    }
   }
 
-  void stopVoice({bool sendText = false}) {
-    silenceTimer?.cancel(); setState(() => listening = false);
+  Future<void> stopVoice({bool sendText = false}) async {
+    silenceTimer?.cancel();
+    await speech.stop();
+    if (!mounted) return;
+    setState(() => listening = false);
+    if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
     if (sendText && composer.text.trim().isNotEmpty) send();
+  }
+
+  Future<void> _copyMessage(int i) async {
+    await Clipboard.setData(ClipboardData(text: messages[i].text));
+    if (mounted) snack('Message copied');
+  }
+
+  Future<void> _shareMessage(int i) async {
+    await Share.share(messages[i].text);
+  }
+
+  Future<void> _speakMessage(int i) async {
+    await tts.stop();
+    await tts.setSpeechRate(0.48);
+    await tts.speak(messages[i].text);
+  }
+
+  Future<void> _regenerateMessage(int i) async {
+    final userIndex = i > 0 ? messages.lastIndexWhere((m) => m.user, i - 1) : -1;
+    if (userIndex < 0) return;
+    final old = messages[i];
+    setState(() => old.text = 'Thinking…');
+    try {
+      final reply = await MjkAiBackend.instance.sendChatMessage(messages[userIndex].text);
+      if (mounted) setState(() => old.text = reply);
+    } catch (e) {
+      if (mounted) setState(() => old.text = 'Regenerate failed: $e');
+    }
   }
 
   void editMessage(int i) {
@@ -142,16 +298,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(spacing: 8, runSpacing: 8, children: user
         ? [
           actionChip(Icons.edit_outlined, 'Edit', () { Navigator.pop(ctx); editMessage(i); }),
-          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
-          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); _shareMessage(i); }),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
         ]
         : [
-          actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); snack('Voice playback integration pending'); }),
-          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
-          actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); snack('AI backend integration pending'); }),
-          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
-          actionChip(Icons.text_fields, 'Select text', () => Navigator.pop(ctx)),
+          actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); _speakMessage(i); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
+          actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); _regenerateMessage(i); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); _shareMessage(i); }),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
         ]))));
   }
@@ -163,18 +318,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   void moreMessageMenu(int i) {
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+        ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _copyMessage(i); }),
         ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
-        ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white70), title: const Text('Report', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ])));
   }
 
   void chatOptions() {
     final opts = <(IconData, String)>[
-      (Icons.drive_file_rename_outline, 'Rename conversation'), (Icons.push_pin_outlined, 'Pin conversation'),
-      (Icons.search, 'Search in conversation'), (Icons.share_outlined, 'Share conversation'),
-      (Icons.download_outlined, 'Export conversation'), (Icons.archive_outlined, 'Archive conversation'),
-      (Icons.delete_outline, 'Delete conversation')
+      (Icons.search, 'Search in conversation'),
+      (Icons.share_outlined, 'Share conversation'),
+      (Icons.download_outlined, 'Export conversation'),
+      (Icons.delete_outline, 'Delete conversation'),
     ];
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -188,22 +342,47 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void handleOption(String option) {
+    if (option == 'Share conversation' || option == 'Export conversation') {
+      final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\n\n');
+      if (transcript.isNotEmpty) Share.share(transcript);
+      return;
+    }
+    if (option == 'Search in conversation') {
+      final controller = TextEditingController();
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF211B30),
+        title: const Text('Search conversation', style: TextStyle(color: Colors.white)),
+        content: TextField(controller: controller, autofocus: true, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(hintText: 'Search messages')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () {
+            final query = controller.text.toLowerCase();
+            final index = messages.lastIndexWhere((m) => m.text.toLowerCase().contains(query));
+            Navigator.pop(ctx);
+            if (index >= 0 && scroll.hasClients) scroll.animateTo(
+              (index * 150.0).clamp(0.0, scroll.position.maxScrollExtent),
+              duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+            else snack('No matching message found');
+            controller.dispose();
+          }, child: const Text('Find')),
+        ],
+      ));
+      return;
+    }
     if (option == 'Delete conversation') {
       showDialog<void>(context: context, builder: (ctx) => AlertDialog(backgroundColor: const Color(0xFF211B30),
         title: const Text('Delete conversation?', style: TextStyle(color: Colors.white)),
-        content: const Text('Is demo chat ke messages hata diye jayenge.', style: TextStyle(color: Colors.white70)),
+        content: const Text('This clears the messages from this chat.', style: TextStyle(color: Colors.white70)),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(onPressed: () { Navigator.pop(ctx); newChat(); }, child: const Text('Delete', style: TextStyle(color: Colors.redAccent)))]));
-    } else { snack(option + ' — service integration pending'); }
+    }
   }
 
   void attachments() {
     final items = <(IconData, String, Color)>[
-      (Icons.photo_library_outlined, 'Gallery', violet), (Icons.camera_alt_outlined, 'Camera', cyan),
-      (Icons.video_library_outlined, 'Video', pink), (Icons.description_outlined, 'Documents', const Color(0xFF69B9FF)),
-      (Icons.grid_on_rounded, 'Excel', const Color(0xFF65D6A1)), (Icons.music_note_rounded, 'Audio', violet),
-      (Icons.folder_open_rounded, 'Files', const Color(0xFFE7BD75)), (Icons.document_scanner_outlined, 'Scan PDF', cyan),
-      (Icons.location_on_outlined, 'Location', const Color(0xFFF08A9A)),
+      (Icons.photo_library_outlined, 'Gallery', violet),
+      (Icons.camera_alt_outlined, 'Camera', cyan),
     ];
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -214,15 +393,30 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: items.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.05),
           itemBuilder: (context, i) { final item = items[i]; return InkWell(borderRadius: BorderRadius.circular(17),
-            onTap: () { Navigator.pop(ctx); snack(item.$2 + ' picker integration pending'); },
+            onTap: () { Navigator.pop(ctx); if (item.$2 == 'Camera') { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveCameraScreen())); } else { _pickGalleryImage(); } },
             child: Container(decoration: BoxDecoration(color: const Color(0xFF211D2C), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF343047))),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(item.$1, color: item.$3, size: 30), const SizedBox(height: 9),
                 Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))]))); }),
         const SizedBox(height: 10),
-        ListTile(tileColor: const Color(0xFF211D2C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          leading: const Icon(Icons.folder_copy_outlined, color: violet), title: const Text('Browse files', style: TextStyle(color: Colors.white)),
-          trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: () { Navigator.pop(ctx); snack('File browser integration pending'); }),
+
       ]))));
+  }
+
+  Future<void> _pickGalleryImage() async {
+    try {
+      final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 88);
+      if (image == null || !mounted) return;
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF17131F),
+        title: const Text('Selected image', style: TextStyle(color: Colors.white)),
+        content: SizedBox(width: 260, height: 260, child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(bytes, fit: BoxFit.contain))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ));
+    } catch (error) {
+      if (mounted) snack('Gallery open nahi hui: $error');
+    }
   }
 
   @override
@@ -231,7 +425,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final screenWidth = MediaQuery.of(context).size.width;
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
-      Scaffold(backgroundColor: bg, appBar: AppBar(
+      Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
         backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
           icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
@@ -263,13 +457,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           child: Container(color: Colors.black.withValues(alpha: .28)))),
         AnimatedPositioned(
           duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic,
-          left: 0, top: MediaQuery.of(context).padding.top, bottom: 0, width: drawerWidth,
+          left: 0, top: 0, bottom: 0, width: drawerWidth,
           child: GestureDetector(
             onHorizontalDragUpdate: (d) { if (d.delta.dx < -5) setState(() => drawerOpen = false); },
             child: _buildLeftDrawer(),
           )),
       ] else
-        Positioned(left: 0, top: 0, bottom: 0, width: 22,
+        Positioned(left: 0, top: 0, bottom: 0, width: 36,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onHorizontalDragUpdate: (d) { if (d.delta.dx > 7) setState(() => drawerOpen = true); },
@@ -278,9 +472,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildLeftDrawer() {
-    final history = <String>[
-      'MjkAI development', 'Voice assistant setup', 'My coding project', 'Model installation'
-    ];
     return Material(
       color: const Color(0xFF07070D),
       elevation: 18,
@@ -293,8 +484,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ),
         child: SafeArea(child: Column(children: [
           Padding(padding: const EdgeInsets.fromLTRB(14, 10, 12, 12), child: Row(children: [
-            Container(width: 39, height: 39, decoration: BoxDecoration(color: const Color(0xFF101B2B), borderRadius: BorderRadius.circular(12)),
-              child: const Center(child: Text('MK', style: TextStyle(color: cyan, fontWeight: FontWeight.bold, fontSize: 17)))),
+            const MjkAiLogo(size: 39, borderRadius: 12),
             const SizedBox(width: 10),
             const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 16)),
@@ -306,6 +496,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21)),
           ])),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: TextField(
+            controller: historySearch, focusNode: historySearchFocus,
+            onChanged: (_) => setState(() {}),
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Search chats and app features...', hintStyle: const TextStyle(color: muted, fontSize: 12),
@@ -327,27 +519,32 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
             const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
             IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
-              onPressed: () => snack('Search chats using the search field'), icon: const Icon(Icons.search, color: muted, size: 19)),
+              onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
           ])),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
-            for (final chat in history) ListTile(
-              dense: true, contentPadding: const EdgeInsets.only(left: 15, right: 8),
-              leading: const Icon(Icons.chat_bubble_outline, color: muted, size: 18),
-              title: Text(chat, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE5E0EF), fontSize: 12)),
-              trailing: PopupMenuButton<String>(
-                color: const Color(0xFF211B30), icon: const Icon(Icons.more_vert, color: cyan, size: 19),
-                onSelected: (v) {
-                  setState(() => drawerOpen = false);
-                  if (v == 'Delete') snack('Delete conversation confirmation pending');
-                  else snack('$v — chat history integration pending');
-                },
-                itemBuilder: (_) => ['Rename / Edit', 'Link Conversation', 'Continue in New Chat', 'Delete']
-                  .map((v) => PopupMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 13)))).toList(),
+            for (final job in historyJobs.where((job) =>
+              (job['prompt'] as String? ?? '').toLowerCase().contains(historySearch.text.toLowerCase())))
+              ListTile(
+                dense: true, contentPadding: const EdgeInsets.only(left: 15, right: 8),
+                leading: const Icon(Icons.chat_bubble_outline, color: muted, size: 18),
+                title: Text(job['prompt'] as String? ?? 'MjkAI task', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFFE5E0EF), fontSize: 12)),
+                subtitle: Text(job['status'] as String? ?? '', style: const TextStyle(color: muted, fontSize: 10)),
+                trailing: PopupMenuButton<String>(
+                  color: const Color(0xFF211B30), icon: const Icon(Icons.more_vert, color: cyan, size: 19),
+                  onSelected: (value) => _historyMenuAction(job, value),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'open', child: Text('Open task')),
+                    PopupMenuItem(value: 'copy', child: Text('Copy prompt')),
+                    PopupMenuItem(value: 'share', child: Text('Share task')),
+                  ],
+                ),
+                onTap: () => _openHistoryJob(job),
               ),
-              onTap: () => setState(() => drawerOpen = false),
-            ),
-            TextButton(onPressed: () => setState(() => drawerOpen = false),
-              child: const Text('View all conversations', style: TextStyle(color: cyan, fontSize: 12))),
+            if (historyJobs.isEmpty)
+              const Padding(padding: EdgeInsets.all(16), child: Text('No task history yet.', style: TextStyle(color: muted, fontSize: 12))),
+            TextButton(onPressed: _loadHistory,
+              child: const Text('Refresh history', style: TextStyle(color: cyan, fontSize: 12))),
           ])),
           const Divider(color: Color(0xFF292238), height: 1),
           Padding(padding: const EdgeInsets.fromLTRB(8, 10, 8, 12), child: Row(children: [
@@ -405,17 +602,18 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Widget messageBubble(int i, _ChatMessage m) {
     if (m.user) return Align(alignment: Alignment.centerRight, child: GestureDetector(onLongPress: () => messageMenu(i),
-      child: Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.fromLTRB(15, 13, 15, 8),
+      child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .82),
-        decoration: BoxDecoration(color: const Color(0xFF101725), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF202B42))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
-          const SizedBox(height: 5), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
-        ]))));
+        child: IntrinsicWidth(child: Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.fromLTRB(15, 10, 15, 7),
+          decoration: BoxDecoration(color: const Color(0xFF101725), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF202B42))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+            Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
+            const SizedBox(height: 4), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
+          ]))))));
     return Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(width: 34, height: 34, margin: const EdgeInsets.only(right: 9, top: 2),
         decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21143A), border: Border.all(color: const Color(0xFF6442A5))),
-        child: const Icon(Icons.auto_awesome, color: Color(0xFFB98AFF), size: 19)),
+        child: const MjkAiLogo(size: 34, borderRadius: 17)),
       Expanded(child: GestureDetector(onLongPress: () => messageMenu(i), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(width: double.infinity, padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF11111B), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF242238))),
@@ -451,10 +649,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           ])),
         const SizedBox(height: 9),
         Wrap(spacing: 18, children: [
-          inlineAction(Icons.volume_up_outlined, () => snack('Voice playback connector pending')),
-          inlineAction(Icons.copy_rounded, () => snack('Copy action ready')),
-          inlineAction(Icons.refresh_rounded, () => snack('AI backend connector pending')),
-          inlineAction(Icons.share_outlined, () => snack('Share action ready')),
+          inlineAction(Icons.volume_up_outlined, () => _speakMessage(i)),
+          inlineAction(Icons.copy_rounded, () => _copyMessage(i)),
+          inlineAction(Icons.refresh_rounded, () => _regenerateMessage(i)),
+          inlineAction(Icons.share_outlined, () => _shareMessage(i)),
           inlineAction(Icons.more_horiz, () => messageMenu(i)),
         ]),
         const SizedBox(height: 3), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
@@ -486,7 +684,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                     border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
                   onSubmitted: (_) { if (hasText) send(); })),
             if (listening) ...[
-              IconButton(tooltip: 'Pause / finish voice', onPressed: () => snack('Silence detection production voice engine se connect hoga'),
+              IconButton(tooltip: 'Pause / finish voice', onPressed: () => stopVoice(sendText: true),
                 icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
               IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
             ],

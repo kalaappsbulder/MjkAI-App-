@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'mjkai_logo.dart';
 
 /// MjkAI cinematic splash screen.
 ///
 /// The parent app owns navigation and should provide [onFinished].
-/// Add the original logo at assets/images/mjkai-logo.png and register it
-/// in pubspec.yaml. Until then, the screen displays a clean MK fallback.
+/// Uses the original MjkAI logo supplied with the project.
 class MjkAiSplashScreen extends StatefulWidget {
   const MjkAiSplashScreen({
     super.key,
@@ -147,26 +147,7 @@ class _MjkAiSplashScreenState extends State<MjkAiSplashScreen>
                           ),
                         ],
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Image.asset(
-                          'assets/images/mjkai-logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) {
-                            return const Center(
-                              child: Text(
-                                'MK',
-                                style: TextStyle(
-                                  color: _cyan,
-                                  fontSize: 43,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -3,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                      child: const MjkAiLogo(size: 116, borderRadius: 24),
                     ),
                   ),
                 ),
