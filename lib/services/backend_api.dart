@@ -67,6 +67,11 @@ class MjkAiBackend {
     throw TimeoutException('MJKAI is still working. Check Tasks & Automation for the latest status.');
   }
 
+  Future<List<Map<String, dynamic>>> getProviders() async {
+    final result = await _request('GET', '/api/providers');
+    return (result['providers'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
   Future<List<Map<String, dynamic>>> getNotifications() async {
     final result = await _request('GET', '/api/notifications');
     return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
