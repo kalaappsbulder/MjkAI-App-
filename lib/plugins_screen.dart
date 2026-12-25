@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'notifications_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _panel = Color(0xFF101018);
@@ -34,11 +35,8 @@ class _PluginsScreenState extends State<PluginsScreen> {
   void dispose() { _search.dispose(); super.dispose(); }
 
   void _connect(PluginInfo plugin) {
-    // UI prototype: real OAuth/account authorization is a separate integration.
-    setState(() => _connected.add(plugin.name));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('${plugin.name} marked connected in this prototype. Account authorization is not yet integrated.'),
-      backgroundColor: const Color(0xFF29223D), behavior: SnackBarBehavior.floating));
+    // Never mark a service connected before its account authorization succeeds.
+    _details(plugin);
   }
 
   void _pluginMenu(PluginInfo plugin) {
@@ -74,7 +72,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
           SizedBox(width: 9),
           Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1)),
         ]),
-        actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_none_rounded, color: Colors.white70))]),
+        actions: [IconButton(tooltip: 'Notifications', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())), icon: const Icon(Icons.notifications_none_rounded, color: Colors.white70))]),
       body: SafeArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Padding(padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
           child: Text('Plugins', style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.bold))),
