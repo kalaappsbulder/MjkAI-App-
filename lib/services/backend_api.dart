@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -48,6 +49,21 @@ class MjkAiBackend {
   Future<Map<String, dynamic>> getJob(String id) async {
     final result = await _request('GET', '/api/jobs/$id');
     return (result['job'] as Map).cast<String, dynamic>();
+  }
+
+
+  Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 4)}) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      final job = await getJob(id);
+      final status = (job['status'] as String? ?? '').toLowerCase();
+      if (status == 'completed') return job;
+      if (status == 'failed' || status == 'cancelled') {
+        throw Exception(job['error'] ?? 'MJKAI task $status');
+      }
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    throw TimeoutException('MJKAI is still working. Check Tasks & Automation for the latest status.');
   }
 
   Future<List<Map<String, dynamic>>> getNotifications() async {
