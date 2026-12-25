@@ -211,7 +211,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             if (!mounted) return;
             if ((status == 'done' || status == 'notListening') && listening) {
               setState(() => listening = false);
-              if (composer.text.trim().isNotEmpty) send();
             }
           },
           onError: (error) {
@@ -223,6 +222,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         );
       }
       if (!speechReady) {
+        speakNextReply = false;
         snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
         return;
       }
@@ -254,7 +254,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     await speech.stop();
     if (!mounted) return;
     setState(() => listening = false);
-    if (!sendText) speakNextReply = false;
+    if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
     if (sendText && composer.text.trim().isNotEmpty) send();
   }
 
