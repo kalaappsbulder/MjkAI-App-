@@ -90,9 +90,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     });
   }
 
+  bool _isBackgroundTask(String prompt) {
+    final value = prompt.toLowerCase();
+    return RegExp(r'\\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project)\\b').hasMatch(value);
+  }
+
   Future<void> _submitPromptToBackend(String prompt) async {
     final history = messages
-        .where((m) => m.text.isNotEmpty && !m.text.startsWith('MJKAI: '))
+        .where((m) => m.text.isNotEmpty && m.text != 'Thinking…')
         .toList()
         .reversed
         .skip(1)
@@ -107,17 +112,38 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final pending = _ChatMessage('Thinking…', false);
     if (mounted) setState(() => messages.add(pending));
     try {
-      final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
-      if (!mounted) return;
-      setState(() {
-        pending.text = reply
-            .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-            .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-            .trim();
-      });
+      if (_isBackgroundTask(prompt)) {
+        final job = await MjkAiBackend.instance.createJob(prompt);
+        final result = await MjkAiBackend.instance.waitForJob(
+          job['id'] as String,
+          onUpdate: (jobState) {
+            if (!mounted) return;
+            final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
+            final label = switch (stage) {
+              'planning' => 'Planning…',
+              'coding' => 'Working…',
+              'reviewing' => 'Checking…',
+              'completed' => 'Finishing…',
+              'failed' => 'Task failed.',
+              _ => 'Queued…',
+            };
+            setState(() => pending.text = label);
+          },
+        );
+        if (mounted) setState(() => pending.text = result['result'] as String? ?? 'Task completed.');
+      } else {
+        final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
+        if (mounted) {
+          setState(() {
+            pending.text = reply
+                .replaceAll(RegExp(r'^#{1,6}\\s*', multiLine: true), '')
+                .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+                .trim();
+          });
+        }
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => pending.text = 'MjkAI se rabta nahi ho saka: $e');
+      if (mounted) setState(() => pending.text = 'MjkAI se rabta nahi ho saka: $e');
     }
   }
 
@@ -229,7 +255,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); _speakMessage(i); }),
           actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
           actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); _regenerateMessage(i); }),
-          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); _shareMessage(i); }),
           actionChip(Icons.text_fields, 'Select text', () => Navigator.pop(ctx)),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
         ]))));
