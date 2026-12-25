@@ -1,0 +1,57 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class MjkAiBackend {
+  MjkAiBackend._();
+  static final MjkAiBackend instance = MjkAiBackend._();
+  static const String baseUrl = 'https://mjkai-brain-production.up.railway.app';
+
+  Future<Map<String, String>> _headers() async {
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    if (token == null || token.isEmpty) throw StateError('Please sign in to your MJKAI account.');
+    return {'authorization': 'Bearer $token', 'content-type': 'application/json', 'accept': 'application/json'};
+  }
+
+  Future<Map<String, dynamic>> _request(String method, String path, {Map<String, dynamic>? body}) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = await _headers();
+    late http.Response response;
+    switch (method) {
+      case 'GET': response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
+      case 'POST': response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 30)); break;
+      case 'PATCH': response = await http.patch(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 20)); break;
+      case 'DELETE': response = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
+      default: throw UnsupportedError('Unsupported HTTP method: $method');
+    }
+    final decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(decoded['error'] ?? 'MJKAI backend request failed (${response.statusCode})');
+    }
+    return decoded;
+  }
+
+  Future<List<Map<String, dynamic>>> getJobs({String? projectId}) async {
+    final suffix = projectId == null ? '' : '?project_id=${Uri.encodeQueryComponent(projectId)}';
+    final result = await _request('GET', '/api/jobs$suffix');
+    return (result['jobs'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
+  Future<Map<String, dynamic>> createJob(String prompt, {String? projectId}) async {
+    final result = await _request('POST', '/api/jobs', body: {
+      'prompt': prompt,
+      if (projectId != null) 'project_id': projectId,
+    });
+    return (result['job'] as Map).cast<String, dynamic>();
+  }
+
+  Future<Map<String, dynamic>> getJob(String id) async {
+    final result = await _request('GET', '/api/jobs/$id');
+    return (result['job'] as Map).cast<String, dynamic>();
+  }
+
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    final result = await _request('GET', '/api/notifications');
+    return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+}
