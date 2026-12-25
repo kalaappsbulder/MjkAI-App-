@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -11,6 +12,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _hidePassword = true;
+  bool _creatingAccount = false;
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -19,10 +23,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     super.dispose();
   }
 
-  void _continueToChat() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const ChatScreen()),
-    );
+  Future<void> _continueToChat() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.length < 6) {
+      setState(() => _error = 'Enter a valid email and password (at least 6 characters).');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final auth = Supabase.instance.client.auth;
+      if (_creatingAccount) {
+        final result = await auth.signUp(email: email, password: password);
+        if (result.session == null) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Account created. Check your email to confirm, then sign in.')));
+          if (mounted) setState(() => _creatingAccount = false);
+        } else if (mounted) {
+          Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+        }
+      } else {
+        await auth.signInWithPassword(email: email, password: password);
+        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+      }
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not connect. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -75,15 +105,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     )),
                 ),
                 const SizedBox(height: 12),
-                const Align(alignment: Alignment.centerRight, child: Text('Forgot password?', style: TextStyle(color: cyan, fontSize: 12, fontWeight: FontWeight.w600))),
+                Align(alignment: Alignment.centerRight, child: TextButton(
+                  onPressed: () async {
+                    final email = _email.text.trim();
+                    if (email.isEmpty) { setState(() => _error = 'Enter your email first.'); return; }
+                    try {
+                      await Supabase.instance.client.auth.resetPasswordForEmail(email);
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password reset email sent.')));
+                    } on AuthException catch (e) { if (mounted) setState(() => _error = e.message); }
+                  },
+                  child: const Text('Forgot password?', style: TextStyle(color: cyan, fontSize: 12, fontWeight: FontWeight.w600)),
+                )),
+                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 14), child: Text(_error!, style: const TextStyle(color: Color(0xFFFF7B86), fontSize: 12))),
                 const SizedBox(height: 26),
-                _gradientButton('SIGN IN', [const Color(0xFF147EBD), const Color(0xFF2861D8), const Color(0xFF7650D9)], _continueToChat),
+                _gradientButton(_busy ? 'PLEASE WAIT...' : (_creatingAccount ? 'CREATE ACCOUNT' : 'SIGN IN'), [const Color(0xFF147EBD), const Color(0xFF2861D8), const Color(0xFF7650D9)], _busy ? () {} : _continueToChat),
                 const SizedBox(height: 15),
                 Center(child: TextButton(
-                  onPressed: _continueToChat,
-                  child: const Text.rich(TextSpan(children: [
-                    TextSpan(text: "Don't have an account? ", style: TextStyle(color: Color(0xFF9BA8BE))),
-                    TextSpan(text: 'Create an account', style: TextStyle(color: cyan, fontWeight: FontWeight.w700)),
+                  onPressed: _busy ? null : () => setState(() { _creatingAccount = !_creatingAccount; _error = null; }),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: _creatingAccount ? 'Already have an account? ' : "Don't have an account? ", style: const TextStyle(color: Color(0xFF9BA8BE))),
+                    TextSpan(text: _creatingAccount ? 'Sign in' : 'Create an account', style: const TextStyle(color: cyan, fontWeight: FontWeight.w700)),
                   ])),
                 )),
                 const SizedBox(height: 17),
@@ -91,7 +132,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   padding: EdgeInsets.symmetric(horizontal: 14), child: Text('OR', style: TextStyle(color: Color(0xFF8794AB), fontSize: 11))),
                   Expanded(child: Divider(color: Color(0xFF35405A)))]),
                 const SizedBox(height: 19),
-                _googleButton(_continueToChat),
+                _googleButton(() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google sign-in needs provider setup in Supabase.')))),
                 const SizedBox(height: 28),
                 const Text('Secure access to your personal AI.', textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF697790), fontSize: 11)),
