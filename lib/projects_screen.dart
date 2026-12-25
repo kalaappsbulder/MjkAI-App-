@@ -310,8 +310,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
         } catch (e) {
           if (mounted) {
             setState(() {
-              final pending = chat.lastIndexWhere((m) => m.content == 'MJKAI is working on this project request...');
-              if (pending >= 0) chat[pending] = _ProjectChatMessage('assistant', 'I could not finish this request: $e');
+              final pending = chat.lastIndexWhere((m) => m.content.startsWith('MJKAI: '));
+              if (pending >= 0) {
+                chat[pending] = _ProjectChatMessage('assistant', 'I could not finish this request: $e');
+              } else {
+                chat.add(_ProjectChatMessage('assistant', 'I could not finish this request: $e'));
+              }
             });
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Project request failed: $e')));
           }
