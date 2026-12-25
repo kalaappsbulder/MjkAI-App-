@@ -55,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   String? speechLocaleId;
   String? speechLocaleName;
   bool speakNextReply = false;
+  bool voiceConversationMode = false;
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
@@ -231,12 +232,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void newChat() {
+    voiceConversationMode = false;
+    unawaited(tts.stop());
     setState(() { messages.clear(); composer.clear(); editing = false; editingIndex = null; listening = false; });
     silenceTimer?.cancel(); focus.unfocus();
   }
 
   Future<void> startVoice() async {
     focus.unfocus();
+    voiceConversationMode = true;
     speakNextReply = true;
     try {
       await tts.stop();
@@ -267,7 +271,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       await speech.listen(
         localeId: speechLocaleId ?? systemLocale?.localeId,
         listenFor: const Duration(seconds: 55),
-        pauseFor: const Duration(seconds: 3),
+        pauseFor: const Duration(seconds: 1),
         partialResults: true,
         onResult: (result) {
           if (!mounted) return;
@@ -369,7 +373,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> stopVoice({bool sendText = false}) async {
+    voiceConversationMode = false;
+    speakNextReply = false;
     silenceTimer?.cancel();
+    await tts.stop();
     await speech.stop();
     if (!mounted) return;
     setState(() => listening = false);
@@ -398,6 +405,40 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     if (RegExp(r'[\u4E00-\u9FFF]').hasMatch(text)) return 'zh-CN';
     if (RegExp(r'[\u3040-\u30FF]').hasMatch(text)) return 'ja-JP';
     return 'en-US';
+  }
+
+
+  /// Keep the microphone armed during spoken replies so a new utterance
+  /// interrupts playback and becomes the next message.
+  Future<void> _listenForBargeIn() async {
+    try {
+      await speech.stop();
+      if (!voiceConversationMode || !mounted) return;
+      await speech.listen(
+        localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
+        listenFor: const Duration(seconds: 55),
+        pauseFor: const Duration(seconds: 55),
+        partialResults: true,
+        cancelOnError: false,
+        onResult: (result) {
+          if (!mounted || !voiceConversationMode) return;
+          final words = result.recognizedWords.trim();
+          if (words.isEmpty) return;
+          // First partial recognition means the user is interrupting the reply.
+          composer.text = words;
+          unawaited(tts.stop());
+          if (result.finalResult) {
+            unawaited(speech.stop());
+            setState(() => listening = false);
+            send();
+          }
+        },
+        onSoundLevelChange: (_) {},
+      );
+      if (mounted && voiceConversationMode) setState(() => listening = true);
+    } catch (_) {
+      if (mounted) setState(() => listening = false);
+    }
   }
 
   Future<void> _speakMessage(int i) async {
@@ -440,6 +481,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         }
       } catch (_) {
         // The platform may not expose a voice catalogue; use its default voice.
+      }
+      if (voiceConversationMode) {
+        await _listenForBargeIn();
       }
       await tts.speak(text);
     } catch (e) {
