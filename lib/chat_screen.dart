@@ -111,8 +111,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       if (!mounted) return;
       setState(() {
         pending.text = reply
-            .replaceAll(RegExp(r'^#{1,6}\\s*', multiLine: true), '')
-            .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+            .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+            .replaceAll(RegExp(r'\n{3,}'), '\\n\\n')
             .trim();
       });
     } catch (e) {
@@ -348,7 +348,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             child: _buildLeftDrawer(),
           )),
       ] else
-        Positioned(left: 0, top: 0, bottom: 0, width: 22,
+        Positioned(left: 0, top: 0, bottom: 0, width: 36,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onHorizontalDragUpdate: (d) { if (d.delta.dx > 7) setState(() => drawerOpen = true); },
@@ -532,7 +532,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         const SizedBox(height: 9),
         Wrap(spacing: 18, children: [
           inlineAction(Icons.volume_up_outlined, () => _speakMessage(i)),
-          inlineAction(Icons.copy_rounded, () => snack('Copy action ready')),
+          inlineAction(Icons.copy_rounded, () => _copyMessage(i)),
           inlineAction(Icons.refresh_rounded, () => _regenerateMessage(i)),
           inlineAction(Icons.share_outlined, () => _shareMessage(i)),
           inlineAction(Icons.more_horiz, () => messageMenu(i)),
@@ -566,7 +566,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                     border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
                   onSubmitted: (_) { if (hasText) send(); })),
             if (listening) ...[
-              IconButton(tooltip: 'Pause / finish voice', onPressed: () => snack('Silence detection production voice engine se connect hoga'),
+              IconButton(tooltip: 'Pause / finish voice', onPressed: () => stopVoice(sendText: true),
                 icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
               IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
             ],
