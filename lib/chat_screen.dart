@@ -38,6 +38,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final focus = FocusNode();
   final scroll = ScrollController();
   final messages = <_ChatMessage>[];
+  final TextEditingController historySearch = TextEditingController();
+  final FocusNode historySearchFocus = FocusNode();
+  List<Map<String, dynamic>> historyJobs = [];
   late final AnimationController glow;
   Timer? silenceTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
@@ -52,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     super.initState();
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
+    unawaited(_loadHistory());
   }
 
   @override
@@ -59,7 +63,42 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel();
     speech.stop();
     tts.stop();
-    glow.dispose(); composer.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+    glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final jobs = await MjkAiBackend.instance.getJobs();
+      if (mounted) setState(() => historyJobs = jobs);
+    } catch (_) {
+      // Keep the drawer usable when history is temporarily unavailable.
+    }
+  }
+
+  void _openHistoryJob(Map<String, dynamic> job) {
+    final prompt = job['prompt'] as String? ?? '';
+    final result = job['result'] as String? ?? job['error'] as String? ??
+        'This task is ${job['status'] ?? 'in progress'}.';
+    setState(() {
+      drawerOpen = false;
+      messages
+        ..clear()
+        ..add(_ChatMessage(prompt, true))
+        ..add(_ChatMessage(result, false));
+    });
+  }
+
+  Future<void> _historyMenuAction(Map<String, dynamic> job, String action) async {
+    final prompt = job['prompt'] as String? ?? '';
+    final result = job['result'] as String? ?? job['error'] as String? ?? '';
+    if (action == 'open') {
+      _openHistoryJob(job);
+    } else if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: prompt));
+      if (mounted) snack('Prompt copied');
+    } else if (action == 'share') {
+      await Share.share('MjkAI task:\\n\\n$prompt\\n\\n$result');
+    }
   }
 
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -421,9 +460,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildLeftDrawer() {
-    final history = <String>[
-      'MjkAI development', 'Voice assistant setup', 'My coding project', 'Model installation'
-    ];
     return Material(
       color: const Color(0xFF07070D),
       elevation: 18,
@@ -448,6 +484,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21)),
           ])),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: TextField(
+            controller: historySearch, focusNode: historySearchFocus,
+            onChanged: (_) => setState(() {}),
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Search chats and app features...', hintStyle: const TextStyle(color: muted, fontSize: 12),
@@ -469,27 +507,32 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
             const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
             IconButton(tooltip: 'Search history', visualDensity: VisualDensity.compact,
-              onPressed: () => snack('Search chats using the search field'), icon: const Icon(Icons.search, color: muted, size: 19)),
+              onPressed: () => historySearchFocus.requestFocus(), icon: const Icon(Icons.search, color: muted, size: 19)),
           ])),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
-            for (final chat in history) ListTile(
-              dense: true, contentPadding: const EdgeInsets.only(left: 15, right: 8),
-              leading: const Icon(Icons.chat_bubble_outline, color: muted, size: 18),
-              title: Text(chat, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE5E0EF), fontSize: 12)),
-              trailing: PopupMenuButton<String>(
-                color: const Color(0xFF211B30), icon: const Icon(Icons.more_vert, color: cyan, size: 19),
-                onSelected: (v) {
-                  setState(() => drawerOpen = false);
-                  if (v == 'Delete') snack('Delete conversation confirmation pending');
-                  else snack('$v — chat history integration pending');
-                },
-                itemBuilder: (_) => ['Rename / Edit', 'Link Conversation', 'Continue in New Chat', 'Delete']
-                  .map((v) => PopupMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 13)))).toList(),
+            for (final job in historyJobs.where((job) =>
+              (job['prompt'] as String? ?? '').toLowerCase().contains(historySearch.text.toLowerCase())))
+              ListTile(
+                dense: true, contentPadding: const EdgeInsets.only(left: 15, right: 8),
+                leading: const Icon(Icons.chat_bubble_outline, color: muted, size: 18),
+                title: Text(job['prompt'] as String? ?? 'MjkAI task', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFFE5E0EF), fontSize: 12)),
+                subtitle: Text(job['status'] as String? ?? '', style: const TextStyle(color: muted, fontSize: 10)),
+                trailing: PopupMenuButton<String>(
+                  color: const Color(0xFF211B30), icon: const Icon(Icons.more_vert, color: cyan, size: 19),
+                  onSelected: (value) => _historyMenuAction(job, value),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'open', child: Text('Open task')),
+                    PopupMenuItem(value: 'copy', child: Text('Copy prompt')),
+                    PopupMenuItem(value: 'share', child: Text('Share task')),
+                  ],
+                ),
+                onTap: () => _openHistoryJob(job),
               ),
-              onTap: () => setState(() => drawerOpen = false),
-            ),
-            TextButton(onPressed: () => setState(() => drawerOpen = false),
-              child: const Text('View all conversations', style: TextStyle(color: cyan, fontSize: 12))),
+            if (historyJobs.isEmpty)
+              const Padding(padding: EdgeInsets.all(16), child: Text('No task history yet.', style: TextStyle(color: muted, fontSize: 12))),
+            TextButton(onPressed: _loadHistory,
+              child: const Text('Refresh history', style: TextStyle(color: cyan, fontSize: 12))),
           ])),
           const Divider(color: Color(0xFF292238), height: 1),
           Padding(padding: const EdgeInsets.fromLTRB(8, 10, 8, 12), child: Row(children: [
