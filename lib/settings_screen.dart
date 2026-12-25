@@ -4,6 +4,7 @@ import 'privacy_security_screen.dart';
 import 'sync_devices_screen.dart';
 import 'storage_data_screen.dart';
 import 'about_mjkai_screen.dart';
+import 'help_support_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -77,6 +78,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StorageDataScreen()))),
         _tile(Icons.info_outline_rounded, 'About MJKAI', 'Version and app information', 'About',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutMjkAiScreen()))),
+      ]),
+      const SizedBox(height: 18),
+      _section('SUPPORT', [
+        _tile(Icons.help_outline_rounded, 'Help & Support', 'Guides and problem reports', 'Help',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpSupportScreen()))),
       ]),
       const SizedBox(height: 18),
       Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(
