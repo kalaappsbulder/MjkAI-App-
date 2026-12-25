@@ -84,11 +84,26 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     try {
       final job = await MjkAiBackend.instance.createJob(prompt);
       if (!mounted) return;
-      setState(() => messages.add(_ChatMessage('MJKAI is working on your request...', false)));
-      final result = await MjkAiBackend.instance.waitForJob(job['id'] as String);
+      setState(() => messages.add(_ChatMessage('MJKAI: Waiting in the MJKAI queue…', false)));
+      final result = await MjkAiBackend.instance.waitForJob(job['id'] as String, onUpdate: (jobState) {
+        if (!mounted) return;
+        final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
+        final label = switch (stage) {
+          'planning' => 'Planning your request…',
+          'coding' => 'Working on the solution…',
+          'reviewing' => 'Reviewing the result…',
+          'completed' => 'Finishing up…',
+          'failed' => 'The task failed.',
+          _ => 'Waiting in the MJKAI queue…',
+        };
+        setState(() {
+          final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
+          if (pending >= 0 && messages[pending].text != 'MJKAI: $label') messages[pending].text = 'MJKAI: $label';
+        });
+      });
       if (!mounted) return;
       setState(() {
-        final pending = messages.lastIndexWhere((m) => !m.user && m.text == 'MJKAI is working on your request...');
+        final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
         if (pending >= 0) messages[pending].text = result['result'] as String? ?? 'Task completed, but no text result was returned.';
         else messages.add(_ChatMessage(result['result'] as String? ?? 'Task completed.', false));
       });
