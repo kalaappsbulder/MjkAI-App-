@@ -291,7 +291,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       if (!speechReady) {
         speechReady = await speech.initialize(
           onError: (error) {
-            if (mounted) snack('Speech recognition error: \${error.errorMsg}');
+            if (mounted) snack('Speech recognition error: ' + error.errorMsg);
           },
         );
       }
@@ -341,7 +341,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             speechLocaleName = locale.name;
                           });
                           Navigator.pop(sheetContext);
-                          snack('Speech language: \${locale.name}');
+                          snack('Speech language: ' + locale.name);
                         },
                       );
                     },
