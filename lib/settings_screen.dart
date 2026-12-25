@@ -3,6 +3,7 @@ import 'notifications_screen.dart';
 import 'privacy_security_screen.dart';
 import 'sync_devices_screen.dart';
 import 'storage_data_screen.dart';
+import 'about_mjkai_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -75,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _tile(Icons.storage_rounded, 'Storage & Data', 'Cache, downloads and data usage', 'Manage',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StorageDataScreen()))),
         _tile(Icons.info_outline_rounded, 'About MJKAI', 'Version and app information', 'About',
-          () => showAboutDialog(context: context, applicationName: 'MJKAI', applicationVersion: 'Preview')),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutMjkAiScreen()))),
       ]),
       const SizedBox(height: 18),
       Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(
