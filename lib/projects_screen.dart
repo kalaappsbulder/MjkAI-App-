@@ -281,15 +281,30 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
           }).select('content').single();
           if (mounted) setState(() => chat.add(_ProjectChatMessage('user', row['content'] as String)));
           final job = await MjkAiBackend.instance.createJob(content, projectId: widget.project.id);
-          if (mounted) setState(() => chat.add(_ProjectChatMessage('assistant', 'MJKAI is working on this project request...')));
-          final result = await MjkAiBackend.instance.waitForJob(job['id'] as String);
+          if (mounted) setState(() => chat.add(_ProjectChatMessage('assistant', 'MJKAI: Waiting in the queue…')));
+          final result = await MjkAiBackend.instance.waitForJob(job['id'] as String, onUpdate: (jobState) {
+            if (!mounted) return;
+            final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
+            final label = switch (stage) {
+              'planning' => 'Planning this project task…',
+              'coding' => 'Working on the project…',
+              'reviewing' => 'Reviewing the result…',
+              'completed' => 'Finishing up…',
+              'failed' => 'The task failed.',
+              _ => 'Waiting in the queue…',
+            };
+            setState(() {
+              final pending = chat.lastIndexWhere((m) => m.content.startsWith('MJKAI: '));
+              if (pending >= 0) chat[pending] = _ProjectChatMessage('assistant', 'MJKAI: $label');
+            });
+          });
           final answer = result['result'] as String? ?? 'Task completed.';
           await Supabase.instance.client.from('project_messages').insert({
             'project_id': widget.project.id, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'role': 'assistant', 'content': answer,
             'metadata': {'job_id': job['id']},
           });
           if (mounted) setState(() {
-            final pending = chat.lastIndexWhere((m) => m.content == 'MJKAI is working on this project request...');
+            final pending = chat.lastIndexWhere((m) => m.content.startsWith('MJKAI: '));
             if (pending >= 0) chat[pending] = _ProjectChatMessage('assistant', answer); else chat.add(_ProjectChatMessage('assistant', answer));
           });
         } catch (e) {
