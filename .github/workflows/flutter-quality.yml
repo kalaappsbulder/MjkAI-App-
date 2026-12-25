@@ -57,6 +57,20 @@ jobs:
               if tag not in source:
                   source = source.replace('<application', tag + chr(10) + '    <application', 1)
           source = source.replace('android:label="app"', 'android:label="MjkAI"')
+          activity_start = source.find('<activity')
+          if activity_start < 0:
+              raise SystemExit('Main Android activity was not found')
+          activity_end = source.find('</activity>', activity_start) + len('</activity>')
+          activity_text = source[activity_start:activity_end]
+          callback = '''<intent-filter>
+                      <action android:name="android.intent.action.VIEW"/>
+                      <category android:name="android.intent.category.DEFAULT"/>
+                      <category android:name="android.intent.category.BROWSABLE"/>
+                      <data android:scheme="com.mjkai.app" android:host="login-callback"/>
+                  </intent-filter>'''
+          if 'android:scheme="com.mjkai.app"' not in activity_text:
+              activity_text = activity_text.replace('</activity>', callback + chr(10) + '        </activity>')
+              source = source[:activity_start] + activity_text + source[activity_end:]
           manifest.write_text(source)
           PY
       - name: Set Android compile SDK
