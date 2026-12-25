@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'splash_screen.dart';
 import 'welcome_screen.dart';
-import 'chat_screen.dart';
 import 'pin_lock_screen.dart';
 
 const supabaseUrl = 'https://wvenonpabtkddqktnvgd.supabase.co';
