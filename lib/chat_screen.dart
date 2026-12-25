@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
@@ -422,6 +424,92 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       ]))));
   }
 
+  void showQuickActions() {
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF090B0F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (sheet) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(height: 16),
+          const Align(alignment: Alignment.centerLeft, child: Text('Quick actions', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17))),
+          const SizedBox(height: 12),
+          Row(children: [
+            _quickActionTile(Icons.queue_rounded, 'Queue Job', () { Navigator.pop(sheet); focus.requestFocus(); }),
+            const SizedBox(width: 9),
+            _quickActionTile(Icons.attach_file_rounded, 'Attach Spec', () { Navigator.pop(sheet); _pickSpecFile(); }),
+            const SizedBox(width: 9),
+            _quickActionTile(Icons.key_rounded, 'Request Secret', () { Navigator.pop(sheet); _requestSecret(); }),
+          ]),
+        ]))));
+  }
+
+  Widget _quickActionTile(IconData icon, String label, VoidCallback onTap) => Expanded(
+    child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(14),
+      child: Container(padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+        decoration: BoxDecoration(color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFF5A4722))),
+        child: Column(children: [
+          Icon(icon, color: cyan, size: 25), const SizedBox(height: 8),
+          Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600)),
+        ]))),
+  );
+
+  Future<void> _pickSpecFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['md', 'txt', 'json', 'yaml', 'yml'], withData: true);
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null) { snack('Could not read the selected specification file.'); return; }
+      final content = utf8.decode(bytes, allowMalformed: true);
+      if (content.length > 30000) { snack('Spec file is too large. Keep it under 30,000 characters.'); return; }
+      setState(() {
+        final prefix = 'Specification: ${file.name}\n\n';
+        composer.text = composer.text.trim().isEmpty ? '$prefix$content' : '${composer.text.trim()}\n\n$prefix$content';
+      });
+      focus.requestFocus();
+    } catch (e) {
+      if (mounted) snack('Could not attach spec: $e');
+    }
+  }
+
+  Future<void> _requestSecret() async {
+    if (historyJobs.isEmpty) { snack('Pehle ek job queue karein, phir us job ke liye secret request kar sakte hain.'); return; }
+    final name = TextEditingController();
+    final reason = TextEditingController();
+    final jobId = historyJobs.first['id'] as String?;
+    if (jobId == null) { snack('No eligible job was found.'); return; }
+    await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+      backgroundColor: const Color(0xFF17131F),
+      title: const Text('Request a secret', style: TextStyle(color: Colors.white)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(labelText: 'Secret name', hintText: 'e.g. API_KEY')),
+        TextField(controller: reason, maxLines: 3, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(labelText: 'Why is it needed?')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final secretName = name.text.trim();
+          if (secretName.isEmpty) return;
+          try {
+            await Supabase.instance.client.from('secrets_requests').insert({
+              'job_id': jobId, 'secret_name': secretName,
+              'description': reason.text.trim(), 'status': 'pending',
+            });
+            if (dialog.mounted) Navigator.pop(dialog);
+            if (mounted) snack('Secret request submitted for approval. Never paste the secret value into chat.');
+          } catch (e) {
+            if (mounted) snack('Secret request failed: $e');
+          }
+        }, child: const Text('Submit request')),
+      ],
+    ));
+    name.dispose(); reason.dispose();
+  }
+
   Future<void> _pickGalleryImage() async {
     try {
       final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 88);
@@ -749,7 +837,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(color: const Color(0xFF090910), borderRadius: BorderRadius.circular(27)),
           child: Row(children: [
-            IconButton(tooltip: 'Attach', onPressed: listening ? null : attachments, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
+            IconButton(tooltip: 'Attach', onPressed: listening ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
             Expanded(child: listening
               ? const Padding(padding: EdgeInsets.symmetric(vertical: 11), child: Text('Aap boliye, main sun raha hoon...', style: TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
               : TextField(controller: composer, focusNode: focus, minLines: 1, maxLines: 5,
