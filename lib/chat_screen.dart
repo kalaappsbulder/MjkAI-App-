@@ -88,7 +88,18 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'jobs',
         callback: (_) { unawaited(_loadHistory()); })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'messages',
-        callback: (_) { unawaited(_loadHistory()); })
+        callback: (payload) {
+          final row = payload.newRecord;
+          final role = row['role'] as String? ?? 'assistant';
+          final content = row['content'] as String? ?? '';
+          if (role != 'user' && content.trim().isNotEmpty && mounted) {
+            setState(() {
+              if (messages.isEmpty || messages.last.text != content) {
+                messages.add(_ChatMessage(content, false));
+              }
+            });
+          }
+        })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'notifications',
         callback: (_) { if (mounted) snack('MjkAI update received'); })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
