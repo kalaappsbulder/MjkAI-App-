@@ -554,7 +554,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
             Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
             const SizedBox(height: 4), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
-          ])))));
+          ]))))));
     return Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(width: 34, height: 34, margin: const EdgeInsets.only(right: 9, top: 2),
         decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21143A), border: Border.all(color: const Color(0xFF6442A5))),
