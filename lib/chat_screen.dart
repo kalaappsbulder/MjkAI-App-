@@ -92,7 +92,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   bool _isBackgroundTask(String prompt) {
     final value = prompt.toLowerCase();
-    return RegExp(r'\\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project)\\b').hasMatch(value);
+    return RegExp(r'\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project)\b').hasMatch(value);
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
@@ -136,8 +136,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         if (mounted) {
           setState(() {
             pending.text = reply
-                .replaceAll(RegExp(r'^#{1,6}\\s*', multiLine: true), '')
-                .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+                .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+                .replaceAll(RegExp(r'\n{3,}'), '\n\n')
                 .trim();
           });
         }
