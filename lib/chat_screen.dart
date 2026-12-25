@@ -5,6 +5,7 @@ import 'ai_models_screen.dart';
 import 'memory_screen.dart';
 import 'profile_screen.dart';
 import 'plugins_screen.dart';
+import 'settings_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -316,7 +317,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               setState(() => drawerOpen = false);
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
             }),
-            _drawerNav(Icons.settings_outlined, 'Settings'),
+            _drawerNav(Icons.settings_outlined, 'Settings', onTap: () {
+              setState(() => drawerOpen = false);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+            }),
           ])),
         ])),
       ),
