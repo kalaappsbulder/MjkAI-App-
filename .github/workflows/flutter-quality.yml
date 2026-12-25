@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [mjkai-complete-repair]
+    branches: [mjkai-complete-repair, mjkai-blueprint-implementation]
 
 permissions:
   contents: read
