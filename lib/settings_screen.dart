@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'notifications_screen.dart';
 import 'privacy_security_screen.dart';
+import 'sync_devices_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -69,7 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const SizedBox(height: 18),
       _section('APP & DATA', [
         _tile(Icons.devices_other_rounded, 'Sync & Devices', 'Manage connected devices', 'Open',
-          () => notice('Device sync integration is pending.')),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncDevicesScreen()))),
         _tile(Icons.storage_rounded, 'Storage & Data', 'Cache, downloads and data usage', 'Manage',
           () => notice('Storage management will be added with local model downloads.')),
         _tile(Icons.info_outline_rounded, 'About MJKAI', 'Version and app information', 'About',
