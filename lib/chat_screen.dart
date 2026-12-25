@@ -84,11 +84,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     try {
       final job = await MjkAiBackend.instance.createJob(prompt);
       if (!mounted) return;
-      setState(() => messages.add(_ChatMessage(
-        'Your task has been added to the MJKAI worker queue. You can follow its progress in Tasks & Automation.',
-        false,
-      )));
-      snack('Task queued: ${job['id']}');
+      setState(() => messages.add(_ChatMessage('MJKAI is working on your request...', false)));
+      final result = await MjkAiBackend.instance.waitForJob(job['id'] as String);
+      if (!mounted) return;
+      setState(() {
+        final pending = messages.lastIndexWhere((m) => !m.user && m.text == 'MJKAI is working on your request...');
+        if (pending >= 0) messages[pending].text = result['result'] as String? ?? 'Task completed, but no text result was returned.';
+        else messages.add(_ChatMessage(result['result'] as String? ?? 'Task completed.', false));
+      });
+      snack('MJKAI task completed');
     } catch (e) {
       if (!mounted) return;
       setState(() => messages.add(_ChatMessage('I could not reach the cloud worker: $e', false)));
