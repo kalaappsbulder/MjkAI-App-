@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
+import 'services/backend_api.dart';
+import 'mjkai_logo.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF00D9FF);
@@ -24,6 +28,13 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
   bool _openingCamera = false;
   Uint8List? _capturedImage;
   final ImagePicker _picker = ImagePicker();
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  final FlutterTts _tts = FlutterTts();
+  bool _speechReady = false;
+  bool _listening = false;
+  bool _thinking = false;
+  String _lastHeard = '';
+  String _lastReply = '';
 
   @override
   void initState() {
@@ -34,11 +45,17 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
 
   @override
   void dispose() {
+    _speech.stop();
+    _tts.stop();
     _pulse.dispose();
     super.dispose();
   }
 
-  void _endCall() => Navigator.of(context).maybePop();
+  Future<void> _endCall() async {
+    await _speech.stop();
+    await _tts.stop();
+    if (mounted) Navigator.of(context).maybePop();
+  }
 
   Future<void> _openCamera() async {
     if (_openingCamera) return;
@@ -58,6 +75,74 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
         SnackBar(content: Text('Camera open nahi ho saki: $error')));
     } finally {
       if (mounted) setState(() => _openingCamera = false);
+    }
+  }
+
+  Future<void> _toggleVoice() async {
+    if (_listening) {
+      await _speech.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    if (_muted || _thinking) return;
+    try {
+      if (!_speechReady) {
+        _speechReady = await _speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            if (status == 'done' || status == 'notListening') {
+              setState(() => _listening = false);
+            }
+          },
+          onError: (error) {
+            if (!mounted) return;
+            setState(() => _listening = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Microphone error: ${error.errorMsg}')));
+          },
+        );
+      }
+      if (!_speechReady) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone or speech recognition permission is unavailable.')));
+        return;
+      }
+      setState(() { _listening = true; _lastHeard = ''; _lastReply = ''; });
+      await _speech.listen(
+        listenFor: const Duration(seconds: 55),
+        pauseFor: const Duration(seconds: 3),
+        partialResults: true,
+        onResult: (result) {
+          if (!mounted) return;
+          setState(() => _lastHeard = result.recognizedWords);
+          if (result.finalResult && _lastHeard.trim().isNotEmpty) {
+            _speech.stop();
+            setState(() => _listening = false);
+            _sendVoiceCommand(_lastHeard.trim());
+          }
+        },
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _listening = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Voice start nahi ho saki: $error')));
+      }
+    }
+  }
+
+  Future<void> _sendVoiceCommand(String prompt) async {
+    if (mounted) setState(() => _thinking = true);
+    try {
+      final reply = await MjkAiBackend.instance.sendChatMessage(prompt);
+      if (!mounted) return;
+      setState(() { _lastReply = reply; _thinking = false; });
+      await _tts.setSpeechRate(0.48);
+      await _tts.speak(reply);
+    } catch (error) {
+      if (mounted) {
+        setState(() { _thinking = false; _lastReply = 'MjkAI se rabta nahi ho saka: $error'; });
+      }
     }
   }
 
@@ -106,22 +191,21 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
                     border: Border.all(color: const Color(0x66526BFF)),
                     boxShadow: const [BoxShadow(color: Color(0x2200D9FF), blurRadius: 24)],
                   ),
-                  child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _CaptionLine(text: 'Live transcription will appear here.'),
-                    SizedBox(height: 7),
-                    _CaptionLine(text: 'Your spoken words will show as text.'),
-                    SizedBox(height: 7),
-                    _CaptionLine(text: 'Tap Live Text above to hide captions.'),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _CaptionLine(text: _lastHeard.isEmpty ? 'Aap boliye, MjkAI sun raha hai.' : 'You: $_lastHeard'),
+                    const SizedBox(height: 7),
+                    _CaptionLine(text: _thinking ? 'MjkAI is thinking…' : (_lastReply.isEmpty ? 'Jawab yahan dikhai dega.' : 'MjkAI: $_lastReply')),
                   ]),
                 ),
               ),
-            Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: const [
-                Text('MJ KAI', style: TextStyle(color: Color(0xFFF4F7FF), fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 3.5)),
-                SizedBox(height: 10),
-                Text('VOICE  •  VISION ACTIVE', style: TextStyle(color: Color(0xFFAAAFC7), fontSize: 12, letterSpacing: 2)),
-              ]),
-            ),
+            if (_capturedImage == null)
+              Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: const [
+                  MjkAiLogo(size: 116, borderRadius: 22),
+                  SizedBox(height: 12),
+                  Text('VOICE  •  VISION ACTIVE', style: TextStyle(color: Color(0xFFAAAFC7), fontSize: 12, letterSpacing: 2)),
+                ]),
+              ),
             Positioned(
               left: 12, right: 12, bottom: 28,
               child: Row(
@@ -131,10 +215,15 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
                     icon: _muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
                     label: _muted ? 'Unmute' : 'Mute',
                     color: const Color(0xFF171A29),
-                    onTap: () => setState(() => _muted = !_muted),
+                    onTap: () {
+                      setState(() => _muted = !_muted);
+                      if (_muted && _listening) _speech.stop();
+                    },
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: AnimatedBuilder(
+                  Expanded(child: GestureDetector(
+                    onTap: _toggleVoice,
+                    child: AnimatedBuilder(
                     animation: _pulse,
                     builder: (context, child) {
                       final t = _pulse.value;
@@ -171,7 +260,7 @@ class _LiveCameraScreenState extends State<LiveCameraScreen>
                         ),
                       );
                     },
-                  )),
+                  ))),
                   const SizedBox(width: 10),
                   _callControl(icon: Icons.call_end_rounded, label: 'End Call', color: const Color(0xFFE71943), onTap: _endCall),
                 ],
