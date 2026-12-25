@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
+import 'welcome_screen.dart';
 import 'mjkai_logo.dart';
 
 class PinLockScreen extends StatefulWidget {
@@ -86,7 +87,11 @@ class _PinLockScreenState extends State<PinLockScreen> {
 
   Future<void> _signOut() async {
     await Supabase.instance.client.auth.signOut();
-    if (mounted) setState(() { _entered = ''; _savedPin = null; _firstEntry = null; _confirming = false; });
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
   }
 
   @override
