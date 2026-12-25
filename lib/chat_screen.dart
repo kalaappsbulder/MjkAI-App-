@@ -6,6 +6,7 @@ import 'memory_screen.dart';
 import 'profile_screen.dart';
 import 'plugins_screen.dart';
 import 'settings_screen.dart';
+import 'local_ai_screen.dart';
 import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 
@@ -337,6 +338,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
       } else if (label == 'Memory') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MemoryScreen()));
+      } else if (label == 'Local AI') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalAiScreen()));
       } else if (label == 'Cloud AI') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()));
       } else if (label == 'Tasks & Automation') {
