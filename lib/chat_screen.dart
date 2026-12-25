@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
 import 'memory_screen.dart';
@@ -54,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   void send() {
     final value = composer.text.trim();
+    final shouldSubmit = !editing;
     if (value.isEmpty) return;
     setState(() {
       if (editing && editingIndex != null) {
@@ -72,9 +74,25 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       composer.clear();
     });
     focus.unfocus();
+    if (shouldSubmit) _submitPromptToBackend(value);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     });
+  }
+
+  Future<void> _submitPromptToBackend(String prompt) async {
+    try {
+      final job = await MjkAiBackend.instance.createJob(prompt);
+      if (!mounted) return;
+      setState(() => messages.add(_ChatMessage(
+        'Your task has been added to the MJKAI worker queue. You can follow its progress in Tasks & Automation.',
+        false,
+      )));
+      snack('Task queued: ${job['id']}');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => messages.add(_ChatMessage('I could not reach the cloud worker: $e', false)));
+    }
   }
 
   void newChat() {
