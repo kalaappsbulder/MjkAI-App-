@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:image_picker/image_picker.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
@@ -97,7 +98,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       await Clipboard.setData(ClipboardData(text: prompt));
       if (mounted) snack('Prompt copied');
     } else if (action == 'share') {
-      await Share.share('MjkAI task:\\n\\n$prompt\\n\\n$result');
+      await Share.share('MjkAI task:\n\n$prompt\n\n$result');
     }
   }
 
@@ -306,7 +307,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
           actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); _regenerateMessage(i); }),
           actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); _shareMessage(i); }),
-          actionChip(Icons.text_fields, 'Select text', () => Navigator.pop(ctx)),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
         ]))));
   }
@@ -381,11 +381,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   void attachments() {
     final items = <(IconData, String, Color)>[
-      (Icons.photo_library_outlined, 'Gallery', violet), (Icons.camera_alt_outlined, 'Camera', cyan),
-      (Icons.video_library_outlined, 'Video', pink), (Icons.description_outlined, 'Documents', const Color(0xFF69B9FF)),
-      (Icons.grid_on_rounded, 'Excel', const Color(0xFF65D6A1)), (Icons.music_note_rounded, 'Audio', violet),
-      (Icons.folder_open_rounded, 'Files', const Color(0xFFE7BD75)), (Icons.document_scanner_outlined, 'Scan PDF', cyan),
-      (Icons.location_on_outlined, 'Location', const Color(0xFFF08A9A)),
+      (Icons.photo_library_outlined, 'Gallery', violet),
+      (Icons.camera_alt_outlined, 'Camera', cyan),
     ];
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -396,15 +393,30 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: items.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.05),
           itemBuilder: (context, i) { final item = items[i]; return InkWell(borderRadius: BorderRadius.circular(17),
-            onTap: () { Navigator.pop(ctx); snack(item.$2 + ' picker integration pending'); },
+            onTap: () { Navigator.pop(ctx); if (item.$2 == 'Camera') { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveCameraScreen())); } else { _pickGalleryImage(); } },
             child: Container(decoration: BoxDecoration(color: const Color(0xFF211D2C), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF343047))),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(item.$1, color: item.$3, size: 30), const SizedBox(height: 9),
                 Text(item.$2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))]))); }),
         const SizedBox(height: 10),
-        ListTile(tileColor: const Color(0xFF211D2C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          leading: const Icon(Icons.folder_copy_outlined, color: violet), title: const Text('Browse files', style: TextStyle(color: Colors.white)),
-          trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: () { Navigator.pop(ctx); snack('File browser integration pending'); }),
+
       ]))));
+  }
+
+  Future<void> _pickGalleryImage() async {
+    try {
+      final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 88);
+      if (image == null || !mounted) return;
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF17131F),
+        title: const Text('Selected image', style: TextStyle(color: Colors.white)),
+        content: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(bytes, fit: BoxFit.contain)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ));
+    } catch (error) {
+      if (mounted) snack('Gallery open nahi hui: $error');
+    }
   }
 
   @override
