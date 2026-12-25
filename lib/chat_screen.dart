@@ -105,8 +105,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         callback: (_) { if (mounted) snack('MjkAI update received'); })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
         callback: (_) { if (mounted) snack('A secret request status changed'); })
-      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'provider_status',
-        callback: (_) { if (mounted) setState(() {}); })
       .subscribe();
   }
 
