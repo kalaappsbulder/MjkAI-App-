@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [mjkai-complete-repair, mjkai-blueprint-implementation]
+    branches: [main, mjkai-complete-repair, mjkai-blueprint-implementation]
 
 permissions:
   contents: read
@@ -18,6 +18,11 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Ensure Android project scaffold
+        run: |
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            flutter create --platforms=android --org com.mjkai --project-name app .
+          fi
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Dart code
@@ -31,3 +36,11 @@ jobs:
           fi
       - name: Build Flutter web
         run: flutter build web --release
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mjkai-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
