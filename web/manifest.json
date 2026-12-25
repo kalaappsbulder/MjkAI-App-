@@ -1,0 +1,11 @@
+{
+  "name": "MjkAI — Your Personal AI",
+  "short_name": "MjkAI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#030306",
+  "theme_color": "#030306",
+  "description": "Your personal AI workspace.",
+  "orientation": "any",
+  "icons": [{"src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
