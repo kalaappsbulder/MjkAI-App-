@@ -271,16 +271,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _copyMessage(i); }),
         ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
-        ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white70), title: const Text('Report', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ])));
   }
 
   void chatOptions() {
     final opts = <(IconData, String)>[
-      (Icons.drive_file_rename_outline, 'Rename conversation'), (Icons.push_pin_outlined, 'Pin conversation'),
-      (Icons.search, 'Search in conversation'), (Icons.share_outlined, 'Share conversation'),
-      (Icons.download_outlined, 'Export conversation'), (Icons.archive_outlined, 'Archive conversation'),
-      (Icons.delete_outline, 'Delete conversation')
+      (Icons.search, 'Search in conversation'),
+      (Icons.share_outlined, 'Share conversation'),
+      (Icons.download_outlined, 'Export conversation'),
+      (Icons.delete_outline, 'Delete conversation'),
     ];
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -294,13 +293,41 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void handleOption(String option) {
+    if (option == 'Share conversation' || option == 'Export conversation') {
+      final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\\n\\n');
+      if (transcript.isNotEmpty) Share.share(transcript);
+      return;
+    }
+    if (option == 'Search in conversation') {
+      final controller = TextEditingController();
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF211B30),
+        title: const Text('Search conversation', style: TextStyle(color: Colors.white)),
+        content: TextField(controller: controller, autofocus: true, style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(hintText: 'Search messages')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () {
+            final query = controller.text.toLowerCase();
+            final index = messages.lastIndexWhere((m) => m.text.toLowerCase().contains(query));
+            Navigator.pop(ctx);
+            if (index >= 0 && scroll.hasClients) scroll.animateTo(
+              (index * 150.0).clamp(0.0, scroll.position.maxScrollExtent),
+              duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+            else snack('No matching message found');
+            controller.dispose();
+          }, child: const Text('Find')),
+        ],
+      ));
+      return;
+    }
     if (option == 'Delete conversation') {
       showDialog<void>(context: context, builder: (ctx) => AlertDialog(backgroundColor: const Color(0xFF211B30),
         title: const Text('Delete conversation?', style: TextStyle(color: Colors.white)),
-        content: const Text('Is demo chat ke messages hata diye jayenge.', style: TextStyle(color: Colors.white70)),
+        content: const Text('This clears the messages from this chat.', style: TextStyle(color: Colors.white70)),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(onPressed: () { Navigator.pop(ctx); newChat(); }, child: const Text('Delete', style: TextStyle(color: Colors.redAccent)))]));
-    } else { snack(option + ' — service integration pending'); }
+    }
   }
 
   void attachments() {
