@@ -237,9 +237,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Future<void> startVoice() async {
     focus.unfocus();
-    await tts.stop();
     speakNextReply = true;
     try {
+      await tts.stop();
+      if (!mounted) return;
       if (!speechReady) {
         speechReady = await speech.initialize(
           onStatus: (status) {
@@ -279,6 +280,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         },
       );
     } catch (e) {
+      speakNextReply = false;
       if (mounted) {
         setState(() => listening = false);
         snack('Voice start nahi ho saki: $e');
