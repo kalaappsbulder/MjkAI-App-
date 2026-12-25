@@ -6,6 +6,7 @@ import 'memory_screen.dart';
 import 'profile_screen.dart';
 import 'plugins_screen.dart';
 import 'settings_screen.dart';
+import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
@@ -336,6 +337,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
       } else if (label == 'Memory') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MemoryScreen()));
+      } else if (label == 'Cloud AI') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()));
       } else if (label == 'Tasks & Automation') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
       } else {
