@@ -235,6 +235,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Future<void> startVoice() async {
     focus.unfocus();
+    await tts.stop();
     speakNextReply = true;
     try {
       if (!speechReady) {
@@ -289,6 +290,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     if (!mounted) return;
     setState(() => listening = false);
     if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
+    if (!sendText) composer.clear();
     if (sendText && composer.text.trim().isNotEmpty) send();
   }
 
@@ -302,6 +304,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   String _voiceLocaleFor(String text) {
+    if (RegExp(r'\b(mera|meri|mujhe|kya|hai|hain|kaun|kaise|aap|tum|mein|nahi|nahin|aur|banaya|theek|karna|karo)\b', caseSensitive: false).hasMatch(text)) return 'ur-PK';
     if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
       return RegExp(r'[ٹڈڑںھہچژگپ]').hasMatch(text) ? 'ur-PK' : 'ar-SA';
     }
@@ -323,10 +326,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       await tts.setSpeechRate(0.46);
       await tts.setPitch(1.0);
       final locale = _voiceLocaleFor(text);
+      var activeLocale = locale;
       try {
-        await tts.setLanguage(locale);
+        await tts.setLanguage(activeLocale);
       } catch (_) {
-        await tts.setLanguage('en-US');
+        activeLocale = 'en-US';
+        await tts.setLanguage(activeLocale);
       }
       // Prefer a matching installed system voice; the OS supplies the actual voice quality.
       try {
@@ -335,7 +340,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           final matching = availableVoices.where((voice) =>
               voice is Map &&
               (voice['locale']?.toString().toLowerCase() ?? '')
-                  .startsWith(locale.substring(0, 2).toLowerCase())).toList();
+                  .startsWith(activeLocale.substring(0, 2).toLowerCase())).toList();
           if (matching.isNotEmpty) {
             matching.sort((a, b) {
               final aQuality = (a['quality'] is num) ? (a['quality'] as num).toInt() : 0;
