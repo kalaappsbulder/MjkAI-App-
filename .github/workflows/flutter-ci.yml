@@ -34,7 +34,7 @@ jobs:
           from pathlib import Path
           import re, base64
           source = Path('lib/mjkai_logo.dart').read_text()
-          match = re.search(r"_mjkAiLogoBase64\\s*=\\s*'([^']+)'", source)
+          match = re.search(r"_mjkAiLogoBase64\s*=\s*'([^']+)'", source)
           if not match:
               raise SystemExit('Original MjkAI logo was not found')
           Path('assets/mjkai_logo.jpg').write_bytes(base64.b64decode(match.group(1)))
