@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _memoryBg = Color(0xFF050509);
 const _memoryCyan = Color(0xFF00D9FF);
@@ -14,6 +15,64 @@ class _MemoryScreenState extends State<MemoryScreen> {
   bool _memoryEnabled = true;
   String _search = '';
   String? _expanded = 'recent';
+  final List<Map<String, dynamic>> _memories = [];
+  bool _loading = true;
+
+  @override
+  void initState() { super.initState(); _loadMemories(); }
+
+  Future<void> _loadMemories() async {
+    try {
+      final rows = await Supabase.instance.client.from('memories').select()
+        .order('is_pinned', ascending: false).order('updated_at', ascending: false);
+      if (mounted) setState(() { _memories
+        ..clear()
+        ..addAll((rows as List).cast<Map<String, dynamic>>()); _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() => _loading = false);
+      if (mounted) _notice('Could not load memories: $e');
+    }
+  }
+
+  Future<void> _addMemory() async {
+    final title = TextEditingController();
+    final content = TextEditingController();
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF111827),
+      builder: (sheet) => Padding(padding: EdgeInsets.fromLTRB(18, 20, 18, MediaQuery.of(sheet).viewInsets.bottom + 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Save a memory', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(controller: title, style: const TextStyle(color: Colors.white), decoration: _memoryInput('Title')),
+          const SizedBox(height: 10),
+          TextField(controller: content, maxLines: 4, style: const TextStyle(color: Colors.white), decoration: _memoryInput('What should MJKAI remember?')),
+          const SizedBox(height: 14),
+          SizedBox(width: double.infinity, child: FilledButton(onPressed: () async {
+            if (title.text.trim().isEmpty || content.text.trim().isEmpty) return;
+            try {
+              await Supabase.instance.client.from('memories').insert({'title': title.text.trim(), 'content': content.text.trim()});
+              if (sheet.mounted) Navigator.pop(sheet);
+              await _loadMemories();
+            } catch (e) { if (mounted) _notice('Save failed: $e'); }
+          }, child: const Text('Save memory'))),
+        ])));
+    title.dispose(); content.dispose();
+  }
+
+  InputDecoration _memoryInput(String hint) => InputDecoration(hintText: hint, hintStyle: const TextStyle(color: Color(0xFF858BA3)),
+    filled: true, fillColor: const Color(0xFF0A101B), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)));
+
+  Future<void> _deleteMemory(String id) async {
+    try { await Supabase.instance.client.from('memories').delete().eq('id', id); if (mounted) setState(() => _memories.removeWhere((m) => m['id'] == id)); }
+    catch (e) { if (mounted) _notice('Delete failed: $e'); }
+  }
+
+  Future<void> _pinMemory(Map<String, dynamic> memory) async {
+    final next = !(memory['is_pinned'] == true);
+    try {
+      await Supabase.instance.client.from('memories').update({'is_pinned': next, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', memory['id']);
+      if (mounted) setState(() => memory['is_pinned'] = next);
+    } catch (e) { if (mounted) _notice('Update failed: $e'); }
+  }
 
   void _notice(String message) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message), backgroundColor: const Color(0xFF29223D), behavior: SnackBarBehavior.floating));
@@ -93,11 +152,24 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 const Icon(Icons.history_rounded, color: _memoryViolet, size: 24),
                 const SizedBox(width: 10),
                 const Expanded(child: Text('Recent Memories', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold))),
-                TextButton(onPressed: () => _notice('Saved memory history will appear here after storage integration.'), child: const Text('View All')),
+                IconButton(onPressed: _addMemory, icon: const Icon(Icons.add_circle_outline, color: _memoryCyan)),
               ]),
               const Divider(color: Color(0xFF30304A)),
-              Text(_search.isEmpty ? 'Your recent saved memories will appear here.' : 'No matching saved memories yet.',
-                style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 12)),
+              if (_loading) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(color: _memoryCyan))),
+              if (!_loading && _memories.where((m) => _search.isEmpty || ('${m['title']} ${m['content']}').toLowerCase().contains(_search.toLowerCase())).isEmpty)
+                const Text('No saved memories yet. Tap + to add one.', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 12)),
+              for (final memory in _memories.where((m) => _search.isEmpty || ('${m['title']} ${m['content']}').toLowerCase().contains(_search.toLowerCase())))
+                Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(memory['is_pinned'] == true ? Icons.push_pin : Icons.bookmark_outline, color: _memoryCyan, size: 17),
+                  const SizedBox(width: 9),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(memory['title'] as String? ?? 'Memory', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
+                    const SizedBox(height: 3),
+                    Text(memory['content'] as String? ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+                  ])),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: () => _pinMemory(memory), icon: Icon(memory['is_pinned'] == true ? Icons.push_pin : Icons.push_pin_outlined, color: _memoryViolet, size: 17)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: () => _deleteMemory(memory['id'] as String), icon: const Icon(Icons.delete_outline, color: Color(0xFFFF7B86), size: 17)),
+                ])),
             ]),
           ),
           const SizedBox(height: 13),
@@ -119,9 +191,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
               gradient: const LinearGradient(colors: [_memoryCyan, Color(0xFF526BFF), _memoryViolet])),
             padding: const EdgeInsets.all(1.5),
             child: ElevatedButton.icon(
-              onPressed: () => _notice('Memory management controls will be connected to persistent storage.'),
+              onPressed: _addMemory,
               icon: const Icon(Icons.shield_outlined),
-              label: const Text('Manage Memories'),
+              label: const Text('Add a Memory'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF111321), foregroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(52), elevation: 0,
