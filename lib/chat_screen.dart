@@ -426,7 +426,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
       Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
-        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [\n          Text('MJ KAI', style: TextStyle(color: Color(0xFFF5C85C), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.4)),\n          Text('Your personal AI', style: TextStyle(color: Color(0xFF9B96A8), fontSize: 10)),\n        ]),
+        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('MJ KAI', style: TextStyle(color: Color(0xFFF5C85C), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+          Text('Your personal AI', style: TextStyle(color: Color(0xFF9B96A8), fontSize: 10)),
+        ]),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
           icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF15120B), border: Border.all(color: const Color(0xFFB8841E))),
             child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
