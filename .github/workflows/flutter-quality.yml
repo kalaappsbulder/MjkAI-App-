@@ -23,6 +23,18 @@ jobs:
           if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
             flutter create --platforms=android --org com.mjkai --project-name app .
           fi
+      - name: Set Android compile SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for path in (Path('android/app/build.gradle'), Path('android/app/build.gradle.kts')):
+              if path.exists():
+                  source = path.read_text()
+                  source = re.sub(r'compileSdkVersion\\s+flutter\\.compileSdkVersion', 'compileSdkVersion 36', source)
+                  source = source.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+                  path.write_text(source)
+          PY
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Dart code
