@@ -187,27 +187,61 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     border: Border.all(color: const Color(0xFF5A4722)),
     boxShadow: [BoxShadow(color: const Color(0xFFF5C85C).withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
   );
-  Widget _gradientButton(String label, List<Color> colors, VoidCallback? action) => Container(
-    decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: colors),
-      boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 7))]),
-    child: Material(color: Colors.transparent, child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (action == null) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
-        if (action == null) const SizedBox(width: 10),
-        Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-      ])))))),
-  );
-  Widget _googleButton(VoidCallback? action, {bool loading = false}) => Material(
-    color: Colors.white, borderRadius: BorderRadius.circular(15), elevation: 5,
-    shadowColor: const Color(0xFF5D7DCE).withValues(alpha: .25),
-    child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (loading) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF202638)))
-        else SizedBox(width: 23, height: 23, child: CustomPaint(painter: _GoogleGMark())),
-        const SizedBox(width: 13),
-        Text(loading ? 'Connecting to Google...' : 'Continue with Google', style: const TextStyle(color: Color(0xFF202638), fontWeight: FontWeight.w700, fontSize: 14)),
-      ]))),
-  );
+  Widget _gradientButton(String label, List<Color> colors, VoidCallback? action) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(15),
+        gradient: LinearGradient(colors: colors),
+        boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 7))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: action,
+          borderRadius: BorderRadius.circular(15),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 17),
+            child: Center(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (action == null) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                  if (action == null) const SizedBox(width: 10),
+                  Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _googleButton(VoidCallback? action, {bool loading = false}) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(15),
+      elevation: 5,
+      shadowColor: const Color(0xFF5D7DCE).withValues(alpha: .25),
+      child: InkWell(
+        onTap: action,
+        borderRadius: BorderRadius.circular(15),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (loading) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF202638)))
+              else SizedBox(width: 23, height: 23, child: CustomPaint(painter: _GoogleGMark())),
+              const SizedBox(width: 13),
+              Text(loading ? 'Connecting to Google...' : 'Continue with Google', style: const TextStyle(color: Color(0xFF202638), fontWeight: FontWeight.w700, fontSize: 14)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _glow(double size, Color color) => Container(width: size, height: size,
     decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: color, blurRadius: 90, spreadRadius: 30)]));
 }
