@@ -134,7 +134,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   bool _isBackgroundTask(String prompt) {
     final value = prompt.toLowerCase();
-    return RegExp(r'\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project)\b').hasMatch(value);
+    return RegExp(r'\b(build|create an app|make an app|code|coding|program|repository|github|deploy|deployment|apk|fix this bug|debug|implement|project|bana do|banao|banana hai|banani hai|theek karo|theek kar do|repair|website)\b').hasMatch(value);
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
@@ -411,7 +411,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       showDialog<void>(context: context, builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF17131F),
         title: const Text('Selected image', style: TextStyle(color: Colors.white)),
-        content: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(bytes, fit: BoxFit.contain)),
+        content: SizedBox(width: 260, height: 260, child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(bytes, fit: BoxFit.contain))),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
       ));
     } catch (error) {
