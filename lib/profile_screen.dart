@@ -43,8 +43,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
-    final metadataName = user?.userMetadata?['full_name'] as String?;
-    final displayName = metadataName != null && metadataName.trim().isNotEmpty
+    final metadataName = user?.userMetadata?['full_name'];
+    final displayName = metadataName is String && metadataName.trim().isNotEmpty
         ? metadataName.trim()
         : (user?.email?.split('@').first ?? 'MJKAI User');
     final displayEmail = user?.email ?? 'No email on account';
