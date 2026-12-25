@@ -69,6 +69,11 @@ class _MjkAiSplashScreenState extends State<MjkAiSplashScreen>
     _playSequence();
   }
 
+  void _finishNow() {
+    if (!mounted || _finished) return;
+    _finishNow();
+  }
+
   Future<void> _playSequence() async {
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
@@ -184,17 +189,24 @@ class _MjkAiSplashScreenState extends State<MjkAiSplashScreen>
                   ),
                 ),
                 Positioned(
-                  bottom: 34,
-                  child: Opacity(
-                    opacity: _taglineFade.value * 0.45,
-                    child: const Text(
-                      'INTELLIGENCE. WITHOUT LIMITS.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 8,
-                        letterSpacing: 2.2,
+                  left: 22,
+                  right: 22,
+                  bottom: 20,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Opacity(
+                        opacity: _taglineFade.value * 0.45,
+                        child: const Text(
+                          'INTELLIGENCE. WITHOUT LIMITS.',
+                          style: TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 2.2),
+                        ),
                       ),
-                    ),
+                      TextButton(
+                        onPressed: _finishNow,
+                        child: const Text('SKIP', style: TextStyle(color: _cyan, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                      ),
+                    ],
                   ),
                 ),
               ],
