@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'notifications_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -50,8 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _section('GENERAL', [
         _tile(Icons.language_rounded, 'App Language', 'Choose your preferred language', language,
           () => choose('App Language', language, ['English', 'اردو', 'हिन्दी'], (v) => setState(() => language = v))),
-        _tile(Icons.notifications_none_rounded, 'Notifications', 'Alerts and activity updates', notifications ? 'On' : 'Off',
-          () => setState(() => notifications = !notifications)),
+        _tile(Icons.notifications_none_rounded, 'Notifications', 'Alerts and activity updates', 'Manage',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
         _tile(Icons.shield_outlined, 'Privacy & Security', 'Permissions and account protection', 'Manage',
           () => notice('Privacy and security controls will be connected to account services.')),
       ]),
