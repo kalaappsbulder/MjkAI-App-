@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'live_camera_screen.dart';
+import 'ai_models_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -303,7 +304,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Widget _drawerFeature(IconData icon, String label) => InkWell(
-    onTap: () { setState(() => drawerOpen = false); snack('$label — feature screen coming next'); },
+    onTap: () {
+      setState(() => drawerOpen = false);
+      if (label == 'AI Models') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
+      } else {
+        snack('$label — feature screen coming next');
+      }
+    },
     child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), child: Row(children: [
       Icon(icon, color: cyan, size: 21), const SizedBox(width: 13),
       Text(label, style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 13, fontWeight: FontWeight.w500)),
