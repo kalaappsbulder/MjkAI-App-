@@ -20,5 +20,18 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/mjkai_logo.jpg
+  adaptive_icon_background: "#05070D"
+  adaptive_icon_foreground: assets/mjkai_logo.jpg
+  web:
+    generate: true
+    image_path: assets/mjkai_logo.jpg
+    background_color: "#05070D"
+    theme_color: "#05070D"
