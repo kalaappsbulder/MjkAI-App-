@@ -31,6 +31,8 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       const Text('Privacy & Security', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
       const SizedBox(height: 5),
       const Text('Your account, your data, your control.', style: TextStyle(color: _muted, fontSize: 13)),
+      const SizedBox(height: 6),
+      const Text('Privacy switches on this preview screen are not yet saved to account-wide settings.', style: TextStyle(color: _muted, fontSize: 10)),
       const SizedBox(height: 20),
       Container(padding: const EdgeInsets.all(16), decoration: _decoration(), child: const Row(children: [
         Icon(Icons.shield_outlined, color: Color(0xFF00D9A6), size: 28), SizedBox(width: 12),
