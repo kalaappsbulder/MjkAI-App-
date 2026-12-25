@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
@@ -50,6 +51,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not connect. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final redirectTo = kIsWeb ? Uri.base.origin : 'com.mjkai.app://login-callback';
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: redirectTo,
+      );
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Google sign-in could not start. Check the Supabase Google provider settings.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +128,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     final email = _email.text.trim();
                     if (email.isEmpty) { setState(() => _error = 'Enter your email first.'); return; }
                     try {
-                      await Supabase.instance.client.auth.resetPasswordForEmail(email);
+                      await Supabase.instance.client.auth.resetPasswordForEmail(email, redirectTo: kIsWeb ? Uri.base.origin : 'com.mjkai.app://login-callback');
                       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password reset email sent.')));
                     } on AuthException catch (e) { if (mounted) setState(() => _error = e.message); }
                   },
@@ -132,7 +150,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   padding: EdgeInsets.symmetric(horizontal: 14), child: Text('OR', style: TextStyle(color: Color(0xFF8794AB), fontSize: 11))),
                   Expanded(child: Divider(color: Color(0xFF35405A)))]),
                 const SizedBox(height: 19),
-                _googleButton(() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google sign-in needs provider setup in Supabase.')))),
+                _googleButton(_busy ? () {} : _signInWithGoogle),
                 const SizedBox(height: 28),
                 const Text('Secure access to your personal AI.', textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF697790), fontSize: 11)),
