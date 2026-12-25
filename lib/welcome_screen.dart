@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
+import 'mjkai_logo.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -94,8 +95,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 18),
-                const Text('MJ KAI', textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: 4)),
+                const Center(child: MjkAiLogo(size: 116, borderRadius: 18)),
                 const SizedBox(height: 7),
                 const Text('YOUR PERSONAL AI', textAlign: TextAlign.center,
                   style: TextStyle(color: cyan, fontSize: 10, letterSpacing: 3, fontWeight: FontWeight.w600)),
