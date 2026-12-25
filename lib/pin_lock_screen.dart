@@ -115,15 +115,32 @@ class _PinLockScreenState extends State<PinLockScreen> {
             const SizedBox(height: 28),
             if (_loading || _busy) const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(color: gold))
             else GridView.count(
-              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 3, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.45,
-              children: ['1','2','3','4','5','6','7','8','9','CLR','0','DEL'].map((key) => InkWell(
-                borderRadius: BorderRadius.circular(14), onTap: () => _tap(key),
-                child: Container(decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF59451F))),
-                  child: Center(child: Text(key, style: TextStyle(color: key == 'CLR' || key == 'DEL' ? gold : Colors.white,
-                    fontSize: key.length > 1 ? 12 : 20, fontWeight: FontWeight.w700))),
-              )).toList(),
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.45,
+              children: List.generate(12, (index) {
+                const keys = ['1','2','3','4','5','6','7','8','9','CLR','0','DEL'];
+                final key = keys[index];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _tap(key),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF59451F)),
+                    ),
+                    child: Center(child: Text(key, style: TextStyle(
+                      color: key == 'CLR' || key == 'DEL' ? gold : Colors.white,
+                      fontSize: key.length > 1 ? 12 : 20,
+                      fontWeight: FontWeight.w700,
+                    ))),
+                  ),
+                );
+              }),
             ),
             const SizedBox(height: 22),
             TextButton(onPressed: _signOut, child: const Text('Forgot PIN? Sign out', style: TextStyle(color: Colors.white54, fontSize: 12))),
