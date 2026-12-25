@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [mjkai-complete-repair]
+    branches: [main, mjkai-complete-repair]
 
 permissions:
   contents: read
@@ -31,3 +31,5 @@ jobs:
           fi
       - name: Build Flutter web
         run: flutter build web --release
+      - name: Build Android release APK
+        run: flutter build apk --release
