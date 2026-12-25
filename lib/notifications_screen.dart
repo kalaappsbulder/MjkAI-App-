@@ -62,8 +62,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       const SizedBox(height: 18),
       Container(padding: const EdgeInsets.all(16), decoration: _decoration(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Row(children: [Icon(Icons.history_rounded, color: _cyan), SizedBox(width: 9),
-          Text('Recent Activity', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-          Spacer(), Text('See all  →', style: TextStyle(color: _cyan, fontSize: 11))]),
+          Text('Latest Activity', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15))]),
         const SizedBox(height: 14),
         FutureBuilder<List<Map<String, dynamic>>>(
           future: MjkAiBackend.instance.getNotifications(),
