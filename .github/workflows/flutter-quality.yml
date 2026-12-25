@@ -31,7 +31,7 @@ jobs:
           for path in (Path('android/app/build.gradle'), Path('android/app/build.gradle.kts')):
               if path.exists():
                   source = path.read_text()
-                  source = re.sub(r'compileSdkVersion\\s+flutter\\.compileSdkVersion', 'compileSdkVersion 36', source)
+                  source = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', source)
                   source = source.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
                   path.write_text(source)
           PY
