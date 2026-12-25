@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:share_plus/share_plus.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
@@ -35,6 +39,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final messages = <_ChatMessage>[];
   late final AnimationController glow;
   Timer? silenceTimer;
+  final stt.SpeechToText speech = stt.SpeechToText();
+  final FlutterTts tts = FlutterTts();
+  bool speechReady = false;
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
@@ -47,7 +54,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
-    silenceTimer?.cancel(); glow.dispose(); composer.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+    silenceTimer?.cancel();
+    speech.stop();
+    tts.stop();
+    glow.dispose(); composer.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
   }
 
   void snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -81,36 +91,33 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
+    final history = messages
+        .where((m) => m.text.isNotEmpty && !m.text.startsWith('MJKAI: '))
+        .toList()
+        .reversed
+        .skip(1)
+        .take(12)
+        .toList()
+        .reversed
+        .map((m) => <String, String>{
+              'role': m.user ? 'user' : 'assistant',
+              'content': m.text,
+            })
+        .toList();
+    final pending = _ChatMessage('Thinking…', false);
+    if (mounted) setState(() => messages.add(pending));
     try {
-      final job = await MjkAiBackend.instance.createJob(prompt);
-      if (!mounted) return;
-      setState(() => messages.add(_ChatMessage('MJKAI: Waiting in the MJKAI queue…', false)));
-      final result = await MjkAiBackend.instance.waitForJob(job['id'] as String, onUpdate: (jobState) {
-        if (!mounted) return;
-        final stage = (jobState['status'] as String? ?? 'queued').toLowerCase();
-        final label = switch (stage) {
-          'planning' => 'Planning your request…',
-          'coding' => 'Working on the solution…',
-          'reviewing' => 'Reviewing the result…',
-          'completed' => 'Finishing up…',
-          'failed' => 'The task failed.',
-          _ => 'Waiting in the MJKAI queue…',
-        };
-        setState(() {
-          final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
-          if (pending >= 0 && messages[pending].text != 'MJKAI: $label') messages[pending].text = 'MJKAI: $label';
-        });
-      });
+      final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
       if (!mounted) return;
       setState(() {
-        final pending = messages.lastIndexWhere((m) => !m.user && m.text.startsWith('MJKAI: '));
-        if (pending >= 0) messages[pending].text = result['result'] as String? ?? 'Task completed, but no text result was returned.';
-        else messages.add(_ChatMessage(result['result'] as String? ?? 'Task completed.', false));
+        pending.text = reply
+            .replaceAll(RegExp(r'^#{1,6}\\s*', multiLine: true), '')
+            .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+            .trim();
       });
-      snack('MJKAI task completed');
     } catch (e) {
       if (!mounted) return;
-      setState(() => messages.add(_ChatMessage('I could not reach the cloud worker: $e', false)));
+      setState(() => pending.text = 'MjkAI se rabta nahi ho saka: $e');
     }
   }
 
@@ -119,15 +126,87 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel(); focus.unfocus();
   }
 
-  void startVoice() {
+  Future<void> startVoice() async {
     focus.unfocus();
-    setState(() => listening = true);
-    // Visual prototype only. Production needs microphone permission, speech-to-text and VAD.
+    try {
+      if (!speechReady) {
+        speechReady = await speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            if ((status == 'done' || status == 'notListening') && listening) {
+              setState(() => listening = false);
+              if (composer.text.trim().isNotEmpty) send();
+            }
+          },
+          onError: (error) {
+            if (mounted) {
+              setState(() => listening = false);
+              snack('Microphone error: ${error.errorMsg}');
+            }
+          },
+        );
+      }
+      if (!speechReady) {
+        snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
+        return;
+      }
+      setState(() => listening = true);
+      await speech.listen(
+        listenFor: const Duration(seconds: 55),
+        pauseFor: const Duration(seconds: 3),
+        partialResults: true,
+        onResult: (result) {
+          if (!mounted) return;
+          composer.text = result.recognizedWords;
+          if (result.finalResult && composer.text.trim().isNotEmpty) {
+            speech.stop();
+            setState(() => listening = false);
+            send();
+          }
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => listening = false);
+        snack('Voice start nahi ho saki: $e');
+      }
+    }
   }
 
-  void stopVoice({bool sendText = false}) {
-    silenceTimer?.cancel(); setState(() => listening = false);
+  Future<void> stopVoice({bool sendText = false}) async {
+    silenceTimer?.cancel();
+    await speech.stop();
+    if (!mounted) return;
+    setState(() => listening = false);
     if (sendText && composer.text.trim().isNotEmpty) send();
+  }
+
+  Future<void> _copyMessage(int i) async {
+    await Clipboard.setData(ClipboardData(text: messages[i].text));
+    if (mounted) snack('Message copied');
+  }
+
+  Future<void> _shareMessage(int i) async {
+    await Share.share(messages[i].text);
+  }
+
+  Future<void> _speakMessage(int i) async {
+    await tts.stop();
+    await tts.setSpeechRate(0.48);
+    await tts.speak(messages[i].text);
+  }
+
+  Future<void> _regenerateMessage(int i) async {
+    final userIndex = i > 0 ? messages.lastIndexWhere((m) => m.user, i - 1) : -1;
+    if (userIndex < 0) return;
+    final old = messages[i];
+    setState(() => old.text = 'Thinking…');
+    try {
+      final reply = await MjkAiBackend.instance.sendChatMessage(messages[userIndex].text);
+      if (mounted) setState(() => old.text = reply);
+    } catch (e) {
+      if (mounted) setState(() => old.text = 'Regenerate failed: $e');
+    }
   }
 
   void editMessage(int i) {
@@ -142,14 +221,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(spacing: 8, runSpacing: 8, children: user
         ? [
           actionChip(Icons.edit_outlined, 'Edit', () { Navigator.pop(ctx); editMessage(i); }),
-          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
-          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
+          actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); _shareMessage(i); }),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
         ]
         : [
-          actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); snack('Voice playback integration pending'); }),
-          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); snack('Copy action ready'); }),
-          actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); snack('AI backend integration pending'); }),
+          actionChip(Icons.volume_up, 'Play voice', () { Navigator.pop(ctx); _speakMessage(i); }),
+          actionChip(Icons.copy, 'Copy', () { Navigator.pop(ctx); _copyMessage(i); }),
+          actionChip(Icons.refresh, 'Regenerate', () { Navigator.pop(ctx); _regenerateMessage(i); }),
           actionChip(Icons.share, 'Share', () { Navigator.pop(ctx); snack('Share integration pending'); }),
           actionChip(Icons.text_fields, 'Select text', () => Navigator.pop(ctx)),
           actionChip(Icons.more_horiz, 'More', () { Navigator.pop(ctx); moreMessageMenu(i); }),
@@ -163,7 +242,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   void moreMessageMenu(int i) {
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+        ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _copyMessage(i); }),
         ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
         ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white70), title: const Text('Report', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ])));
@@ -263,7 +342,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           child: Container(color: Colors.black.withValues(alpha: .28)))),
         AnimatedPositioned(
           duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic,
-          left: 0, top: MediaQuery.of(context).padding.top, bottom: 0, width: drawerWidth,
+          left: 0, top: 0, bottom: 0, width: drawerWidth,
           child: GestureDetector(
             onHorizontalDragUpdate: (d) { if (d.delta.dx < -5) setState(() => drawerOpen = false); },
             child: _buildLeftDrawer(),
@@ -405,13 +484,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Widget messageBubble(int i, _ChatMessage m) {
     if (m.user) return Align(alignment: Alignment.centerRight, child: GestureDetector(onLongPress: () => messageMenu(i),
-      child: Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.fromLTRB(15, 13, 15, 8),
+      child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .82),
-        decoration: BoxDecoration(color: const Color(0xFF101725), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF202B42))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
-          const SizedBox(height: 5), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
-        ]))));
+        child: IntrinsicWidth(child: Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.fromLTRB(15, 10, 15, 7),
+          decoration: BoxDecoration(color: const Color(0xFF101725), borderRadius: BorderRadius.circular(21), border: Border.all(color: const Color(0xFF202B42))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+            Align(alignment: Alignment.centerLeft, child: Text(m.text, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))),
+            const SizedBox(height: 4), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
+          ])))));
     return Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(width: 34, height: 34, margin: const EdgeInsets.only(right: 9, top: 2),
         decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21143A), border: Border.all(color: const Color(0xFF6442A5))),
@@ -451,10 +531,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           ])),
         const SizedBox(height: 9),
         Wrap(spacing: 18, children: [
-          inlineAction(Icons.volume_up_outlined, () => snack('Voice playback connector pending')),
+          inlineAction(Icons.volume_up_outlined, () => _speakMessage(i)),
           inlineAction(Icons.copy_rounded, () => snack('Copy action ready')),
-          inlineAction(Icons.refresh_rounded, () => snack('AI backend connector pending')),
-          inlineAction(Icons.share_outlined, () => snack('Share action ready')),
+          inlineAction(Icons.refresh_rounded, () => _regenerateMessage(i)),
+          inlineAction(Icons.share_outlined, () => _shareMessage(i)),
           inlineAction(Icons.more_horiz, () => messageMenu(i)),
         ]),
         const SizedBox(height: 3), Text(time(m.time), style: const TextStyle(color: muted, fontSize: 10)),
