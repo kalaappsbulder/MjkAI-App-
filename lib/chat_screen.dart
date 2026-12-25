@@ -9,6 +9,7 @@ import 'settings_screen.dart';
 import 'local_ai_screen.dart';
 import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
+import 'projects_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -284,6 +285,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           _drawerFeature(Icons.cloud_outlined, 'Cloud AI'),
           _drawerFeature(Icons.smartphone_outlined, 'Local AI'),
           _drawerFeature(Icons.task_alt_outlined, 'Tasks & Automation'),
+          _drawerFeature(Icons.folder_open_rounded, 'Projects'),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
           Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
             const Expanded(child: Text('CHAT HISTORY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: .7))),
@@ -344,6 +346,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()));
       } else if (label == 'Tasks & Automation') {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
+      } else if (label == 'Projects') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectsScreen()));
       } else {
         snack('$label — feature screen coming next');
       }
