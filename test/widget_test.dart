@@ -5,8 +5,13 @@ import 'package:mjkai_app/splash_screen.dart';
 void main() {
   testWidgets('MJKAI splash screen renders its brand on a black canvas', (tester) async {
     await tester.pumpWidget(const MaterialApp(
-      home: MjkAiSplashScreen(duration: Duration(seconds: 30)),
+      home: MjkAiSplashScreen(duration: Duration.zero),
     ));
+
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
 
     expect(find.byType(Scaffold), findsOneWidget);
     expect(find.text('MJ KAI'), findsOneWidget);
