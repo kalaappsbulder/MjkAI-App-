@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _bg = Color(0xFF080B12);
 const _panel = Color(0xFF111827);
@@ -14,10 +15,35 @@ class ProjectsScreen extends StatefulWidget {
 }
 
 class _ProjectsScreenState extends State<ProjectsScreen> {
-  final List<_Project> projects = [
-    _Project('MJKAI Mobile App', 'Build the personal AI assistant for Android and desktop.', 'Active', .65,
-      ['Flutter frontend', 'Backend connection', 'AI model integration']),
-  ];
+  final List<_Project> projects = [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProjects();
+  }
+
+  Future<void> loadProjects() async {
+    try {
+      final rows = await Supabase.instance.client.from('projects').select()
+        .order('updated_at', ascending: false);
+      if (!mounted) return;
+      setState(() {
+        projects
+          ..clear()
+          ..addAll((rows as List).map((row) => _Project(
+            row['id'] as String, row['name'] as String, row['description'] as String? ?? '',
+            (row['status'] as String? ?? 'active'), ((row['progress'] as num?)?.toDouble() ?? 0) / 100,
+            const <String>[],
+          )));
+        loading = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load projects: $e')));
+    }
+  }
 
   void createProject() {
     final name = TextEditingController();
@@ -40,8 +66,20 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             onPressed: () {
               final title = name.text.trim();
               if (title.isEmpty) return;
-              setState(() => projects.insert(0, _Project(title, description.text.trim().isEmpty ? 'No description yet.' : description.text.trim(), 'Active', 0, [])));
-              Navigator.pop(sheet);
+              () async {
+                try {
+                  final row = await Supabase.instance.client.from('projects').insert({
+                    'name': title,
+                    'description': description.text.trim(),
+                  }).select().single();
+                  if (!mounted) return;
+                  setState(() => projects.insert(0, _Project(row['id'] as String, row['name'] as String,
+                    row['description'] as String? ?? '', row['status'] as String? ?? 'active', 0, const [])));
+                  Navigator.pop(sheet);
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Project create failed: $e')));
+                }
+              }();
             }, child: const Text('Create project', style: TextStyle(color: Colors.white)))),
         ]),
       ),
@@ -64,6 +102,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
       const Text('Your workspaces, chats and files in one place.', style: TextStyle(color: _muted, fontSize: 13)),
       const SizedBox(height: 18),
+      if (loading) const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: _cyan))),
+      if (!loading && projects.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 42), child: Center(child: Text('No projects yet. Create your first project.', style: TextStyle(color: _muted)))),
       for (final project in projects) _projectCard(project),
       const SizedBox(height: 10),
       OutlinedButton.icon(onPressed: createProject, icon: const Icon(Icons.add, color: _cyan),
@@ -87,7 +127,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           const SizedBox(height: 3), Text(p.status, style: const TextStyle(color: Color(0xFF42D6A0), fontSize: 11)),
         ])),
         PopupMenuButton<String>(color: const Color(0xFF1B2332), onSelected: (v) {
-          if (v == 'Delete') setState(() => projects.remove(p));
+          if (v == 'Delete') _deleteProject(p);
           if (v == 'Rename') _rename(p);
         }, itemBuilder: (_) => ['Rename', 'Delete'].map((v) => PopupMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.white)))).toList(),
           icon: const Icon(Icons.more_vert, color: _muted)),
@@ -128,12 +168,33 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       title: const Text('Rename project', style: TextStyle(color: Colors.white)),
       content: TextField(controller: c, style: const TextStyle(color: Colors.white), decoration: _input('Project name', Icons.folder)),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        TextButton(onPressed: () { if (c.text.trim().isNotEmpty) setState(() => p.name = c.text.trim()); Navigator.pop(ctx); }, child: const Text('Save'))]));
+        TextButton(onPressed: () async {
+          final value = c.text.trim();
+          if (value.isEmpty) return;
+          try {
+            await Supabase.instance.client.from('projects').update({'name': value, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', p.id);
+            if (mounted) setState(() => p.name = value);
+            if (ctx.mounted) Navigator.pop(ctx);
+          } catch (e) {
+            if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+          }
+        }, child: const Text('Save'))]));
+  }
+
+  Future<void> _deleteProject(_Project p) async {
+    try {
+      await Supabase.instance.client.from('projects').delete().eq('id', p.id);
+      if (mounted) setState(() => projects.remove(p));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+    }
+  }
   }
 }
 
 class _Project {
-  _Project(this.name, this.description, this.status, this.progress, this.tasks);
+  _Project(this.id, this.name, this.description, this.status, this.progress, this.tasks);
+  final String id;
   String name;
   final String description;
   final String status;
@@ -151,7 +212,24 @@ class ProjectDetailScreen extends StatefulWidget {
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTickerProviderStateMixin {
   late final TabController tabs = TabController(length: 4, vsync: this);
   final chat = <String>[];
+  bool chatLoading = true;
   final input = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProjectChat();
+  }
+
+  Future<void> _loadProjectChat() async {
+    try {
+      final rows = await Supabase.instance.client.from('project_messages').select('content')
+        .eq('project_id', widget.project.id).order('created_at');
+      if (mounted) setState(() { chat.addAll((rows as List).map((row) => row['content'] as String)); chatLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() => chatLoading = false);
+    }
+  }
 
   @override
   void dispose() { tabs.dispose(); input.dispose(); super.dispose(); }
@@ -178,7 +256,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
   );
 
   Widget _chatTab() => Column(children: [
-    Expanded(child: chat.isEmpty ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    Expanded(child: chatLoading ? const Center(child: CircularProgressIndicator(color: _cyan)) : chat.isEmpty ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.forum_outlined, color: _cyan, size: 34), SizedBox(height: 10),
       Text('Project conversation', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
       SizedBox(height: 4), Text('Messages here stay inside this project.', style: TextStyle(color: _muted, fontSize: 11)),
@@ -190,8 +268,19 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
       Expanded(child: TextField(controller: input, style: const TextStyle(color: Colors.white), decoration: InputDecoration(
         hintText: 'Message this project...', hintStyle: const TextStyle(color: _muted, fontSize: 12), filled: true, fillColor: _panel,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none)))),
-      IconButton(onPressed: () { if (input.text.trim().isEmpty) return; setState(() { chat.add(input.text.trim()); input.clear(); }); },
-        icon: const Icon(Icons.send_rounded, color: _cyan)),
+      IconButton(onPressed: () async {
+        final content = input.text.trim();
+        if (content.isEmpty) return;
+        input.clear();
+        try {
+          final row = await Supabase.instance.client.from('project_messages').insert({
+            'project_id': widget.project.id, 'role': 'user', 'content': content,
+          }).select('content').single();
+          if (mounted) setState(() => chat.add(row['content'] as String));
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be saved: $e')));
+        }
+      }, icon: const Icon(Icons.send_rounded, color: _cyan)),
     ])),
   ]);
 
