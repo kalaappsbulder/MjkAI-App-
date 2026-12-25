@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+
+const _bg = Color(0xFF080B12);
+const _panel = Color(0xFF111827);
+const _cyan = Color(0xFF00D9FF);
+const _blue = Color(0xFF526BFF);
+const _violet = Color(0xFF965CFF);
+const _muted = Color(0xFF9298AA);
+
+class ProjectsScreen extends StatefulWidget {
+  const ProjectsScreen({super.key});
+  @override
+  State<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends State<ProjectsScreen> {
+  final List<_Project> projects = [
+    _Project('MJKAI Mobile App', 'Build the personal AI assistant for Android and desktop.', 'Active', .65,
+      ['Flutter frontend', 'Backend connection', 'AI model integration']),
+  ];
+
+  void createProject() {
+    final name = TextEditingController();
+    final description = TextEditingController();
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: _panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(sheet).viewInsets.bottom + 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Create project', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          TextField(controller: name, style: const TextStyle(color: Colors.white),
+            decoration: _input('Project name', Icons.folder_outlined)),
+          const SizedBox(height: 12),
+          TextField(controller: description, maxLines: 3, style: const TextStyle(color: Colors.white),
+            decoration: _input('What do you want to build?', Icons.notes_rounded)),
+          const SizedBox(height: 16),
+          SizedBox(width: double.infinity, child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _blue, padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: () {
+              final title = name.text.trim();
+              if (title.isEmpty) return;
+              setState(() => projects.insert(0, _Project(title, description.text.trim().isEmpty ? 'No description yet.' : description.text.trim(), 'Active', 0, [])));
+              Navigator.pop(sheet);
+            }, child: const Text('Create project', style: TextStyle(color: Colors.white)))),
+        ]),
+      ),
+    );
+  }
+
+  InputDecoration _input(String hint, IconData icon) => InputDecoration(
+    hintText: hint, hintStyle: const TextStyle(color: _muted, fontSize: 13),
+    prefixIcon: Icon(icon, color: _cyan, size: 20), filled: true, fillColor: const Color(0xFF0A101B),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF293A56))),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF293A56))),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _bg,
+    appBar: AppBar(backgroundColor: _bg, elevation: 0, title: const Text('Projects', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      iconTheme: const IconThemeData(color: Colors.white),
+      actions: [IconButton(onPressed: createProject, icon: const Icon(Icons.add_rounded, color: _cyan)), const SizedBox(width: 6)]),
+    body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
+      const Text('Your workspaces, chats and files in one place.', style: TextStyle(color: _muted, fontSize: 13)),
+      const SizedBox(height: 18),
+      for (final project in projects) _projectCard(project),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: createProject, icon: const Icon(Icons.add, color: _cyan),
+        label: const Text('Create New Project', style: TextStyle(color: Colors.white)),
+        style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF344765)), padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
+    ]),
+  );
+
+  Widget _projectCard(_Project p) => Container(
+    margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF293750)),
+      boxShadow: [BoxShadow(color: _blue.withValues(alpha: .07), blurRadius: 20)]),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFF10253A), borderRadius: BorderRadius.circular(13)),
+          child: const Icon(Icons.folder_open_rounded, color: _cyan)),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(p.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 3), Text(p.status, style: const TextStyle(color: Color(0xFF42D6A0), fontSize: 11)),
+        ])),
+        PopupMenuButton<String>(color: const Color(0xFF1B2332), onSelected: (v) {
+          if (v == 'Delete') setState(() => projects.remove(p));
+          if (v == 'Rename') _rename(p);
+        }, itemBuilder: (_) => ['Rename', 'Delete'].map((v) => PopupMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.white)))).toList(),
+          icon: const Icon(Icons.more_vert, color: _muted)),
+      ]),
+      const SizedBox(height: 12),
+      Text(p.description, style: const TextStyle(color: Color(0xFFC4CDDC), fontSize: 12, height: 1.45)),
+      const SizedBox(height: 14),
+      ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: p.progress, minHeight: 6,
+        backgroundColor: const Color(0xFF263248), valueColor: const AlwaysStoppedAnimation(_cyan))),
+      const SizedBox(height: 7),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('Progress', style: TextStyle(color: _muted, fontSize: 10)),
+        Text('${(p.progress * 100).round()}%', style: const TextStyle(color: _cyan, fontSize: 11, fontWeight: FontWeight.bold)),
+      ]),
+      const SizedBox(height: 13),
+      Wrap(spacing: 7, runSpacing: 7, children: [
+        _tag(Icons.chat_bubble_outline, 'Project chat'),
+        _tag(Icons.description_outlined, 'Details & files'),
+        _tag(Icons.checklist_rounded, 'Tasks'),
+        _tag(Icons.timeline_rounded, 'Activity'),
+      ]),
+      const SizedBox(height: 14),
+      SizedBox(width: double.infinity, child: FilledButton(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectDetailScreen(project: p))),
+        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF253B68), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Text('Open project'), SizedBox(width: 8), Icon(Icons.arrow_forward_rounded, size: 17)]))),
+    ]),
+  );
+
+  Widget _tag(IconData icon, String label) => Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(color: const Color(0xFF0B1422), borderRadius: BorderRadius.circular(9), border: Border.all(color: const Color(0xFF263750))),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 13, color: _violet), const SizedBox(width: 5),
+      Text(label, style: const TextStyle(color: Color(0xFFD5DDED), fontSize: 10))]));
+
+  void _rename(_Project p) {
+    final c = TextEditingController(text: p.name);
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(backgroundColor: _panel,
+      title: const Text('Rename project', style: TextStyle(color: Colors.white)),
+      content: TextField(controller: c, style: const TextStyle(color: Colors.white), decoration: _input('Project name', Icons.folder)),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () { if (c.text.trim().isNotEmpty) setState(() => p.name = c.text.trim()); Navigator.pop(ctx); }, child: const Text('Save'))]));
+  }
+}
+
+class _Project {
+  _Project(this.name, this.description, this.status, this.progress, this.tasks);
+  String name;
+  final String description;
+  final String status;
+  final double progress;
+  final List<String> tasks;
+}
+
+class ProjectDetailScreen extends StatefulWidget {
+  const ProjectDetailScreen({super.key, required this.project});
+  final _Project project;
+  @override
+  State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
+}
+
+class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTickerProviderStateMixin {
+  late final TabController tabs = TabController(length: 4, vsync: this);
+  final chat = <String>[];
+  final input = TextEditingController();
+
+  @override
+  void dispose() { tabs.dispose(); input.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _bg,
+    appBar: AppBar(backgroundColor: _bg, iconTheme: const IconThemeData(color: Colors.white), title: Text(widget.project.name,
+      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold))),
+    body: Column(children: [
+      Container(margin: const EdgeInsets.fromLTRB(16, 4, 16, 12), padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF293750))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [const Icon(Icons.folder_open, color: _cyan), const SizedBox(width: 9), Expanded(child: Text(widget.project.status.toUpperCase(),
+            style: const TextStyle(color: Color(0xFF42D6A0), fontWeight: FontWeight.bold, fontSize: 11))),
+            Text('${(widget.project.progress * 100).round()}%', style: const TextStyle(color: _cyan, fontWeight: FontWeight.bold))]),
+          const SizedBox(height: 8), Text(widget.project.description, style: const TextStyle(color: Color(0xFFBBC6D8), fontSize: 12)),
+        ])),
+      TabBar(controller: tabs, isScrollable: true, indicatorColor: _cyan, labelColor: _cyan, unselectedLabelColor: _muted,
+        tabs: const [Tab(icon: Icon(Icons.chat_bubble_outline, size: 17), text: 'Chat'), Tab(icon: Icon(Icons.info_outline, size: 17), text: 'Details'),
+          Tab(icon: Icon(Icons.checklist, size: 17), text: 'Tasks'), Tab(icon: Icon(Icons.folder_copy_outlined, size: 17), text: 'Files')]),
+      Expanded(child: TabBarView(controller: tabs, children: [_chatTab(), _detailsTab(), _tasksTab(), _filesTab()])),
+    ]),
+  );
+
+  Widget _chatTab() => Column(children: [
+    Expanded(child: chat.isEmpty ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.forum_outlined, color: _cyan, size: 34), SizedBox(height: 10),
+      Text('Project conversation', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      SizedBox(height: 4), Text('Messages here stay inside this project.', style: TextStyle(color: _muted, fontSize: 11)),
+    ])) : ListView.builder(padding: const EdgeInsets.all(16), itemCount: chat.length, itemBuilder: (_, i) => Align(
+      alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 9), padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xFF14233A), borderRadius: BorderRadius.circular(15)),
+        child: Text(chat[i], style: const TextStyle(color: Colors.white)))))),
+    Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 14), child: Row(children: [
+      Expanded(child: TextField(controller: input, style: const TextStyle(color: Colors.white), decoration: InputDecoration(
+        hintText: 'Message this project...', hintStyle: const TextStyle(color: _muted, fontSize: 12), filled: true, fillColor: _panel,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none)))),
+      IconButton(onPressed: () { if (input.text.trim().isEmpty) return; setState(() { chat.add(input.text.trim()); input.clear(); }); },
+        icon: const Icon(Icons.send_rounded, color: _cyan)),
+    ])),
+  ]);
+
+  Widget _detailsTab() => ListView(padding: const EdgeInsets.all(16), children: [
+    _info('Project name', widget.project.name, Icons.folder_outlined),
+    _info('Description', widget.project.description, Icons.notes_rounded),
+    _info('Status', widget.project.status, Icons.circle, color: const Color(0xFF42D6A0)),
+    _info('Progress', '${(widget.project.progress * 100).round()}%', Icons.insights_rounded),
+    _info('Workspace', 'Private project workspace', Icons.lock_outline),
+    _info('Activity', 'Project changes and updates will appear here.', Icons.history),
+  ]);
+
+  Widget _tasksTab() => ListView(padding: const EdgeInsets.all(16), children: [
+    const Text('Project tasks', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+    const SizedBox(height: 10),
+    for (final task in widget.project.tasks) _info(task, 'Planned project task', Icons.radio_button_unchecked),
+    _info('Next steps', 'Add tasks as the project grows.', Icons.add_task),
+  ]);
+
+  Widget _filesTab() => ListView(padding: const EdgeInsets.all(16), children: [
+    _info('Project files', 'Documents, code and attachments will be stored here when storage is connected.', Icons.folder_copy_outlined),
+    _info('Upload files', 'File upload integration is planned for Step 2.', Icons.upload_file),
+  ]);
+
+  Widget _info(String title, String value, IconData icon, {Color color = _cyan}) => Container(
+    margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF293750))),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: color, size: 19), const SizedBox(width: 11),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
+        const SizedBox(height: 4), Text(value, style: const TextStyle(color: _muted, fontSize: 11, height: 1.4))]))]),
+  );
+}
