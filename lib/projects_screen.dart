@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'services/backend_api.dart';
 
 const _bg = Color(0xFF080B12);
 const _panel = Color(0xFF111827);
@@ -293,12 +294,25 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
     _info('Activity', 'Project changes and updates will appear here.', Icons.history),
   ]);
 
-  Widget _tasksTab() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('Project tasks', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-    const SizedBox(height: 10),
-    for (final task in widget.project.tasks) _info(task, 'Planned project task', Icons.radio_button_unchecked),
-    _info('Next steps', 'Add tasks as the project grows.', Icons.add_task),
-  ]);
+  Widget _tasksTab() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: MjkAiBackend.instance.getJobs(projectId: widget.project.id),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator(color: _cyan));
+      if (snapshot.hasError) return Center(child: Text('Could not load project tasks: ${snapshot.error}', style: const TextStyle(color: _muted)));
+      final tasks = snapshot.data ?? const <Map<String, dynamic>>[];
+      if (tasks.isEmpty) return const Center(child: Text('No tasks in this project yet.', style: TextStyle(color: _muted)));
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Project tasks', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+        const SizedBox(height: 10),
+        for (final task in tasks) _info(
+          task['prompt'] as String? ?? 'MJKAI task',
+          (task['status'] as String? ?? 'queued').toUpperCase(),
+          Icons.task_alt_rounded,
+          color: (task['status'] == 'completed') ? const Color(0xFF42D6A0) : _cyan,
+        ),
+      ]);
+    },
+  );
 
   Widget _filesTab() => ListView(padding: const EdgeInsets.all(16), children: [
     _info('Project files', 'Documents, code and attachments will be stored here when storage is connected.', Icons.folder_copy_outlined),
