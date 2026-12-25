@@ -18,7 +18,7 @@ import 'tasks_automation_screen.dart';
 import 'projects_screen.dart';
 import 'mjkai_logo.dart';
 
-const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
+const bg = Color(0xFF000000), panel = Color(0xFF090B0F), violet = Color(0xFF7C5CFF), cyan = Color(0xFFF5C85C), pink = Color(0xFF38BDF8), muted = Color(0xFF9B96A8);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
