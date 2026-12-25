@@ -112,7 +112,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       setState(() {
         pending.text = reply
             .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-            .replaceAll(RegExp(r'\n{3,}'), '\\n\\n')
+            .replaceAll(RegExp(r'\n{3,}'), '\n\n')
             .trim();
       });
     } catch (e) {
@@ -310,7 +310,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final screenWidth = MediaQuery.of(context).size.width;
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
-      Scaffold(backgroundColor: bg, appBar: AppBar(
+      Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
         backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
           icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF151321), border: Border.all(color: const Color(0xFF6546A8))),
