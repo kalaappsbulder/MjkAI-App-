@@ -15,6 +15,7 @@ import 'local_ai_screen.dart';
 import 'cloud_ai_screen.dart';
 import 'tasks_automation_screen.dart';
 import 'projects_screen.dart';
+import 'mjkai_logo.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -398,8 +399,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ),
         child: SafeArea(child: Column(children: [
           Padding(padding: const EdgeInsets.fromLTRB(14, 10, 12, 12), child: Row(children: [
-            Container(width: 39, height: 39, decoration: BoxDecoration(color: const Color(0xFF101B2B), borderRadius: BorderRadius.circular(12)),
-              child: const Center(child: Text('MK', style: TextStyle(color: cyan, fontWeight: FontWeight.bold, fontSize: 17)))),
+            const MjkAiLogo(size: 39, borderRadius: 12),
             const SizedBox(width: 10),
             const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('MJ KAI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1.1, fontSize: 16)),
