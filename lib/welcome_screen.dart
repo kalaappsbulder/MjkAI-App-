@@ -119,8 +119,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: colors),
       boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 7))]),
     child: Material(color: Colors.transparent, child: InkWell(onTap: action, borderRadius: BorderRadius.circular(15),
-      child: const Padding(padding: EdgeInsets.symmetric(vertical: 17), child: Center(child: Text('SIGN IN',
-        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)))))),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 17), child: Center(child: Text(label,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1.2)))))),
   );
   Widget _googleButton(VoidCallback action) => Material(
     color: Colors.white, borderRadius: BorderRadius.circular(15), elevation: 5,
