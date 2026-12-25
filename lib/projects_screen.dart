@@ -277,6 +277,18 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
             'project_id': widget.project.id, 'role': 'user', 'content': content,
           }).select('content').single();
           if (mounted) setState(() => chat.add(row['content'] as String));
+          final job = await MjkAiBackend.instance.createJob(content, projectId: widget.project.id);
+          if (mounted) setState(() => chat.add('MJKAI is working on this project request...'));
+          final result = await MjkAiBackend.instance.waitForJob(job['id'] as String);
+          final answer = result['result'] as String? ?? 'Task completed.';
+          await Supabase.instance.client.from('project_messages').insert({
+            'project_id': widget.project.id, 'role': 'assistant', 'content': answer,
+            'metadata': {'job_id': job['id']},
+          });
+          if (mounted) setState(() {
+            final pending = chat.lastIndexOf('MJKAI is working on this project request...');
+            if (pending >= 0) chat[pending] = answer; else chat.add(answer);
+          });
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be saved: $e')));
         }
@@ -315,7 +327,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
 
   Widget _filesTab() => ListView(padding: const EdgeInsets.all(16), children: [
     _info('Project files', 'Documents, code and attachments will be stored here when storage is connected.', Icons.folder_copy_outlined),
-    _info('Upload files', 'File upload integration is planned for Step 2.', Icons.upload_file),
+    _info('Upload files', 'File upload needs the Android storage and picker setup; not enabled yet.', Icons.upload_file),
   ]);
 
   Widget _info(String title, String value, IconData icon, {Color color = _cyan}) => Container(
