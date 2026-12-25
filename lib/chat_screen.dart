@@ -417,9 +417,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       await speech.listen(
         localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
         listenFor: const Duration(seconds: 55),
-        pauseFor: const Duration(seconds: 55),
+        pauseFor: const Duration(seconds: 2),
         partialResults: true,
         cancelOnError: false,
+        onStatus: (status) {
+          if (!mounted) return;
+          if ((status == 'done' || status == 'notListening') && listening) {
+            setState(() => listening = false);
+          }
+        },
         onResult: (result) {
           if (!mounted || !voiceConversationMode) return;
           final words = result.recognizedWords.trim();
@@ -433,7 +439,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             send();
           }
         },
-        onSoundLevelChange: (_) {},
       );
       if (mounted && voiceConversationMode) setState(() => listening = true);
     } catch (_) {
