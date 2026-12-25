@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'welcome_screen.dart';
+import 'mjkai_logo.dart';
 
 const _profileBg = Color(0xFF050509);
 const _profileCyan = Color(0xFF00D9FF);
@@ -56,21 +59,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Stack(children: [
             Positioned(left: -12, top: 0, bottom: 0, child: Icon(Icons.hub_rounded, size: 142, color: _profileCyan.withValues(alpha: .16))),
             Positioned(right: -12, top: 0, bottom: 0, child: Icon(Icons.memory_rounded, size: 120, color: _profileViolet.withValues(alpha: .12))),
-            const Align(alignment: Alignment.center, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.change_history_rounded, color: _profileCyan, size: 48),
-              SizedBox(width: 12),
-              Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('MJKAI', style: TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: 2.2)),
-                SizedBox(height: 5),
-                Text('— YOUR PERSONAL AI —', style: TextStyle(color: Color(0xFFE5E9FF), fontSize: 9, letterSpacing: 2.0, fontWeight: FontWeight.w700)),
-              ]),
-            ])),
+            const Align(alignment: Alignment.center, child: MjkAiLogo(size: 126, borderRadius: 16)),
             Positioned(right: 0, top: 0, child: Icon(Icons.edit_outlined, color: Colors.white.withValues(alpha: .55), size: 16)),
           ]),
         ),
       ),
-      Transform.translate(offset: const Offset(0, -2), child: Container(
-        padding: const EdgeInsets.fromLTRB(15, 0, 15, 16),
+      Transform.translate(offset: const Offset(0, -30), child: Container(
+        padding: const EdgeInsets.fromLTRB(15, 8, 15, 16),
         decoration: BoxDecoration(color: const Color(0xFF0D0E18), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
           border: Border.all(color: const Color(0xFF292B43))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
