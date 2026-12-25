@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
 import 'mjkai_logo.dart';
+import 'pin_lock_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -44,7 +45,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             content: Text('Account created. Check your email to confirm, then sign in.')));
           if (mounted) setState(() => _creatingAccount = false);
         } else if (mounted) {
-          Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+          Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
         }
       } else {
         await auth.signInWithPassword(email: email, password: password);
