@@ -51,14 +51,48 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
         Text('Model library', style: TextStyle(color: _cyan, fontSize: 11)),
       ]),
       const SizedBox(height: 11),
-      _ModelCard(title: 'On-device models', subtitle: 'Models downloaded to this device', icon: Icons.smartphone_rounded,
-        action: 'Manage', onTap: () => _notice('Local model manager will connect to the on-device runtime.')),
+      _EngineSection(
+        icon: Icons.smartphone_rounded, title: 'Local AI',
+        subtitle: 'Run AI models directly on your device', tint: const Color(0xFF42D99A),
+        initiallyExpanded: true,
+        child: Column(children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.memory_rounded, color: _cyan, size: 30),
+            title: const Text('Qwen 3 4B', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            subtitle: const Text('Model runtime not connected yet', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+            trailing: TextButton(onPressed: () => _notice('Download will be enabled after device compatibility and runtime checks.'), child: const Text('Download')),
+          ),
+          const Divider(color: Color(0xFF29283A)),
+          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+            onPressed: () => _notice('Model catalogue will be connected next.'),
+            icon: const Icon(Icons.download_rounded, size: 18), label: const Text('Explore / Download Models'))),
+        ]),
+      ),
       const SizedBox(height: 10),
-      _ModelCard(title: 'Cloud AI', subtitle: 'Connect and manage cloud model engines', icon: Icons.cloud_outlined,
-        action: 'Manage', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()))),
-      const SizedBox(height: 10),
-      _ModelCard(title: 'Download Models', subtitle: 'Explore compatible models for your device', icon: Icons.download_rounded,
-        action: 'Explore', onTap: () => _notice('Model catalogue and downloads will be connected next.')),
+      _EngineSection(
+        icon: Icons.cloud_outlined, title: 'Cloud AI',
+        subtitle: 'Access online AI models', tint: _violet,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SwitchListTile(contentPadding: EdgeInsets.zero, value: true, activeThumbColor: _cyan,
+            title: const Text('Enable Cloud AI', style: TextStyle(color: Colors.white, fontSize: 13)),
+            subtitle: const Text('Allow MJKAI to use online models', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+            onChanged: (_) => _notice('Cloud connection settings will be saved after backend integration.')),
+          const Divider(color: Color(0xFF29283A)),
+          const Text('Cloud engine', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+          const SizedBox(height: 6),
+          Container(width: double.infinity, padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: const Color(0xFF090A12), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF30304A))),
+            child: const Row(children: [
+              Icon(Icons.cloud_outlined, color: _violet, size: 20), SizedBox(width: 9),
+              Expanded(child: Text('MJKAI Cloud', style: TextStyle(color: Colors.white, fontSize: 13))),
+              Text('Not connected', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+            ])),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: () => _notice('Secure cloud account connection will be integrated with the backend.'),
+            icon: const Icon(Icons.link_rounded, size: 17), label: const Text('Connect'))),
+        ]),
+      ),
       const SizedBox(height: 20),
       Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(
         color: _panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF28283B))),
@@ -120,60 +154,29 @@ class _ModelCard extends StatelessWidget {
   );
 }
 
-class CloudAiScreen extends StatefulWidget {
-  const CloudAiScreen({super.key});
-  @override
-  State<CloudAiScreen> createState() => _CloudAiScreenState();
-}
+class _EngineSection extends StatelessWidget {
+  const _EngineSection({required this.icon, required this.title, required this.subtitle,
+    required this.tint, required this.child, this.initiallyExpanded = false});
+  final IconData icon;
+  final String title, subtitle;
+  final Color tint;
+  final Widget child;
+  final bool initiallyExpanded;
 
-class _CloudAiScreenState extends State<CloudAiScreen> {
-  String _provider = 'MJKAI Cloud';
-  bool _enabled = true;
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _bg,
-    appBar: AppBar(backgroundColor: _bg, foregroundColor: Colors.white, elevation: 0,
-      title: const Text('CLOUD AI', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFF303456)),
-        gradient: const LinearGradient(colors: [Color(0xFF171B32), Color(0xFF10101D), Color(0xFF171026)])),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ONLINE INTELLIGENCE', style: TextStyle(color: _cyan, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-          SizedBox(height: 9),
-          Text('Cloud AI', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
-          SizedBox(height: 5),
-          Text('Your online AI engine for powerful tasks and synced access.', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 13)),
-        ]),
-      ),
-      const SizedBox(height: 18),
-      Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF28283B))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Cloud Connection', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-          const SizedBox(height: 12),
-          SwitchListTile(contentPadding: EdgeInsets.zero, value: _enabled, activeThumbColor: _cyan,
-            title: const Text('Enable Cloud AI', style: TextStyle(color: Colors.white, fontSize: 13)),
-            subtitle: const Text('Allow MJKAI to use online models', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
-            onChanged: (v) => setState(() => _enabled = v)),
-          const Divider(color: Color(0xFF29283A)),
-          const Text('Cloud engine', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
-          const SizedBox(height: 7),
-          DropdownButtonFormField<String>(value: _provider, dropdownColor: const Color(0xFF19192A),
-            decoration: const InputDecoration(filled: true, fillColor: Color(0xFF090A12)),
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-            items: const ['MJKAI Cloud', 'Custom API Provider'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-            onChanged: (v) { if (v != null) setState(() => _provider = v); }),
-        ]),
-      ),
-      const SizedBox(height: 13),
-      Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF28283B))),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Connection details', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-          SizedBox(height: 8),
-          Text('Account connection, model selection, API credentials and live connection status will be connected securely during backend integration.', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 12, height: 1.5)),
-        ]),
-      ),
-    ]),
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(color: const Color(0xFF0D0E18), borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFF292D49))),
+    child: Theme(data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
+        iconColor: const Color(0xFFA5ABC0), collapsedIconColor: const Color(0xFFA5ABC0),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
+        leading: Icon(icon, color: tint, size: 25),
+        title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle, style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+        children: [child],
+      )),
   );
 }
