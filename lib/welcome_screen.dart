@@ -49,7 +49,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         }
       } else {
         await auth.signInWithPassword(email: email, password: password);
-        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
       }
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
