@@ -5,6 +5,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
@@ -46,6 +47,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Timer? silenceTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
+  RealtimeChannel? realtimeChannel;
   bool speechReady = false;
   bool speakNextReply = false;
   bool listening = false, editing = false, drawerOpen = false;
@@ -57,6 +59,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
+    _subscribeRealtime();
   }
 
   @override
@@ -64,6 +67,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel();
     speech.stop();
     tts.stop();
+    if (realtimeChannel != null) { unawaited(Supabase.instance.client.removeChannel(realtimeChannel!)); }
     glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
   }
 
@@ -74,6 +78,22 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     } catch (_) {
       // Keep the drawer usable when history is temporarily unavailable.
     }
+  }
+
+  void _subscribeRealtime() {
+    final client = Supabase.instance.client;
+    realtimeChannel = client.channel('mjkai-live-${client.auth.currentUser?.id ?? 'guest'}')
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'jobs',
+        callback: (_) { unawaited(_loadHistory()); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'messages',
+        callback: (_) { unawaited(_loadHistory()); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'notifications',
+        callback: (_) { if (mounted) snack('MjkAI update received'); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
+        callback: (_) { if (mounted) snack('A secret request status changed'); })
+      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'provider_status',
+        callback: (_) { if (mounted) setState(() {}); })
+      .subscribe();
   }
 
   void _openHistoryJob(Map<String, dynamic> job) {
