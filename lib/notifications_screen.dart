@@ -1,3 +1,4 @@
+import 'widgets/mjkai_toast_notification.dart';
 import 'package:flutter/material.dart';
 
 const _bg = Color(0xFF030306);
@@ -30,6 +31,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       const SizedBox(height: 5),
       const Text('Stay updated with your MJKAI activities.', style: TextStyle(color: _muted, fontSize: 13)),
       const SizedBox(height: 20),
+      OutlinedButton.icon(
+        onPressed: () => MJKAINotification.show(context,
+          title: 'Task completed', message: 'Tap to view result.'),
+        icon: const Icon(Icons.notifications_active_outlined, color: _cyan, size: 18),
+        label: const Text('Preview mini notification', style: TextStyle(color: Colors.white, fontSize: 12)),
+        style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF435477)),
+          padding: const EdgeInsets.symmetric(vertical: 11), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      ),
+
       _group('GENERAL', [
         _switchTile(Icons.notifications_active_outlined, 'Push Notifications', 'Receive important alerts and updates', push, (v) => setState(() => push = v), _cyan),
       ]),
