@@ -52,6 +52,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final FlutterTts tts = FlutterTts();
   RealtimeChannel? realtimeChannel;
   bool speechReady = false;
+  String? speechLocaleId;
+  String? speechLocaleName;
   bool speakNextReply = false;
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
@@ -262,7 +264,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       final systemLocale = await speech.systemLocale();
       setState(() => listening = true);
       await speech.listen(
-        localeId: systemLocale?.localeId,
+        localeId: speechLocaleId ?? systemLocale?.localeId,
         listenFor: const Duration(seconds: 55),
         pauseFor: const Duration(seconds: 3),
         partialResults: true,
@@ -281,6 +283,77 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         setState(() => listening = false);
         snack('Voice start nahi ho saki: $e');
       }
+    }
+  }
+
+  Future<void> _chooseSpeechLocale() async {
+    try {
+      if (!speechReady) {
+        speechReady = await speech.initialize(
+          onError: (error) {
+            if (mounted) snack('Speech recognition error: \${error.errorMsg}');
+          },
+        );
+      }
+      if (!speechReady) {
+        if (mounted) snack('Speech recognition is not available on this device.');
+        return;
+      }
+      final locales = await speech.locales();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xFF17131F),
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.7,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Text('Speech input language',
+                    style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_voice, color: Color(0xFFBBA5F2)),
+                  title: const Text('Use device language', style: TextStyle(color: Colors.white)),
+                  trailing: speechLocaleId == null ? const Icon(Icons.check, color: Colors.greenAccent) : null,
+                  onTap: () {
+                    setState(() { speechLocaleId = null; speechLocaleName = null; });
+                    Navigator.pop(sheetContext);
+                  },
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: locales.length,
+                    itemBuilder: (context, index) {
+                      final locale = locales[index];
+                      return ListTile(
+                        title: Text(locale.name, style: const TextStyle(color: Colors.white)),
+                        subtitle: Text(locale.localeId, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                        trailing: speechLocaleId == locale.localeId
+                            ? const Icon(Icons.check, color: Colors.greenAccent)
+                            : null,
+                        onTap: () {
+                          setState(() {
+                            speechLocaleId = locale.localeId;
+                            speechLocaleName = locale.name;
+                          });
+                          Navigator.pop(sheetContext);
+                          snack('Speech language: \${locale.name}');
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) snack('Could not load speech languages: $e');
     }
   }
 
@@ -921,6 +994,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
               IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
             ],
+            if (!listening)
+              IconButton(
+                tooltip: speechLocaleName == null ? 'Choose speech language' : 'Speech language: $speechLocaleName',
+                onPressed: _chooseSpeechLocale,
+                icon: const Icon(Icons.language_rounded, color: Color(0xFFBBA5F2), size: 21),
+              ),
             Container(width: 46, height: 46, decoration: BoxDecoration(shape: BoxShape.circle,
               color: listening ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
               border: Border.all(color: listening ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
