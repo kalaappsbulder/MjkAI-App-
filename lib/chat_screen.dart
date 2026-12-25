@@ -171,7 +171,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final hasText = composer.text.trim().isNotEmpty;
     final screenWidth = MediaQuery.of(context).size.width;
-    final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0);
+    final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
       Scaffold(backgroundColor: bg, appBar: AppBar(
         backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
