@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+
+const _profileBg = Color(0xFF050509);
+const _profileCyan = Color(0xFF00D9FF);
+const _profileViolet = Color(0xFF965CFF);
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _language = 'English';
+  String _voice = 'Nova';
+  String _textStyle = 'Balanced';
+
+  void _choose(String title, String current, List<String> choices, ValueChanged<String> onPick) {
+    showModalBottomSheet<void>(
+      context: context, backgroundColor: const Color(0xFF111321),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          for (final choice in choices)
+            ListTile(title: Text(choice, style: const TextStyle(color: Colors.white)),
+              trailing: choice == current ? const Icon(Icons.check_circle, color: _profileCyan) : null,
+              onTap: () { onPick(choice); Navigator.pop(sheetContext); }),
+        ]),
+      )),
+    );
+  }
+
+  void _notice(String message) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message), behavior: SnackBarBehavior.floating, backgroundColor: const Color(0xFF29223D)));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _profileBg,
+    appBar: AppBar(
+      backgroundColor: _profileBg, foregroundColor: Colors.white, elevation: 0,
+      title: const Text('MY PROFILE', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+      actions: [IconButton(onPressed: () => _notice('Profile settings'), icon: const Icon(Icons.more_horiz_rounded))],
+    ),
+    body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
+      Container(height: 154, padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(23),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF172344), Color(0xFF111326), Color(0xFF251438)]),
+          border: Border.all(color: const Color(0xFF34365D))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            Icon(Icons.shield_moon_outlined, color: _profileCyan.withValues(alpha: .8), size: 28),
+          ]),
+          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ACCOUNT CENTER', style: TextStyle(color: _profileCyan, fontSize: 10, letterSpacing: 1.7, fontWeight: FontWeight.bold)),
+            SizedBox(height: 6),
+            Text('Your identity. Your MJKAI.', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+          ]),
+        ]),
+      ),
+      Transform.translate(offset: const Offset(0, -2), child: Container(
+        padding: const EdgeInsets.fromLTRB(15, 0, 15, 16),
+        decoration: BoxDecoration(color: const Color(0xFF0D0E18), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+          border: Border.all(color: const Color(0xFF292B43))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Container(width: 82, height: 82, decoration: BoxDecoration(shape: BoxShape.circle,
+            gradient: const LinearGradient(colors: [_profileCyan, _profileViolet]),
+            border: Border.all(color: _profileBg, width: 4)),
+            child: const CircleAvatar(backgroundColor: Color(0xFF17213A),
+              child: Icon(Icons.person_rounded, color: Colors.white, size: 42))),
+          const SizedBox(width: 13),
+          const Expanded(child: Padding(padding: EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Your Name', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+            SizedBox(height: 4),
+            Text('your@email.com', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+            SizedBox(height: 7),
+            Row(children: [Icon(Icons.verified_rounded, color: _profileCyan, size: 14), SizedBox(width: 5),
+              Text('MJKAI ACCOUNT', style: TextStyle(color: _profileCyan, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .7))]),
+          ]))),
+          IconButton(onPressed: () => _notice('Edit profile will be connected to account settings.'), icon: const Icon(Icons.edit_outlined, color: _profileCyan)),
+        ]),
+      )),
+      const SizedBox(height: 17),
+      _ProfileGroup(title: 'IDENTITY & SECURITY', children: [
+        _ProfileRow(icon: Icons.face_retouching_natural, title: 'Face Verification', subtitle: 'Verify your identity securely', tint: _profileCyan,
+          trailing: const _SmallStatus(label: 'SET UP', color: _profileViolet),
+          onTap: () => _notice('Face verification requires camera capture, liveness checks and secure backend verification.')),
+        _ProfileRow(icon: Icons.fingerprint_rounded, title: 'Biometric Security', subtitle: 'Fingerprint and device authentication', tint: _profileViolet,
+          onTap: () => _notice('Biometric authentication will be connected to device security.')),
+        _ProfileRow(icon: Icons.admin_panel_settings_outlined, title: 'Login & Privacy', subtitle: 'Password, sessions and privacy controls', tint: _profileCyan,
+          onTap: () => _notice('Account security controls will be connected.')),
+      ]),
+      const SizedBox(height: 13),
+      _ProfileGroup(title: 'ASSISTANT PREFERENCES', children: [
+        _ProfileRow(icon: Icons.language_rounded, title: 'Language', subtitle: 'Change MJKAI language', tint: _profileCyan,
+          trailing: _ValueLabel(value: _language),
+          onTap: () => _choose('Assistant Language', _language, ['English', 'Urdu', 'Hindi', 'Arabic', 'Spanish'], (v) => setState(() => _language = v))),
+        _ProfileRow(icon: Icons.graphic_eq_rounded, title: 'Assistant Voice', subtitle: 'Choose voice and speaking style', tint: _profileViolet,
+          trailing: _ValueLabel(value: _voice),
+          onTap: () => _choose('Assistant Voice', _voice, ['Nova', 'Alloy', 'Echo', 'Shimmer'], (v) => setState(() => _voice = v))),
+        _ProfileRow(icon: Icons.text_fields_rounded, title: 'Text & Response Style', subtitle: 'Text size and response length', tint: _profileCyan,
+          trailing: _ValueLabel(value: _textStyle),
+          onTap: () => _choose('Response Style', _textStyle, ['Concise', 'Balanced', 'Detailed'], (v) => setState(() => _textStyle = v))),
+        _ProfileRow(icon: Icons.palette_outlined, title: 'App Theme', subtitle: 'Your selected MJKAI theme cannot be changed here', tint: _profileViolet,
+          trailing: const _SmallStatus(label: 'LOCKED', color: _profileCyan),
+          onTap: () => _notice('Your selected app theme is locked and will remain unchanged.')),
+      ]),
+      const SizedBox(height: 13),
+      _ProfileGroup(title: 'ACCOUNT MANAGEMENT', children: [
+        _ProfileRow(icon: Icons.devices_rounded, title: 'Sync & Connected Devices', subtitle: 'Your MJKAI devices', tint: _profileCyan,
+          onTap: () => _notice('Device sync will be connected with your account.')),
+        _ProfileRow(icon: Icons.download_outlined, title: 'Export Account Data', subtitle: 'Export your account information', tint: _profileViolet,
+          onTap: () => _notice('Account data export will be available after backend integration.')),
+        _ProfileRow(icon: Icons.logout_rounded, title: 'Sign Out', subtitle: 'Sign out from this device', tint: const Color(0xFFFF7185),
+          onTap: () => _notice('Sign out will be connected to authentication.')),
+      ]),
+      const SizedBox(height: 20),
+      const Text('MJKAI  •  PERSONAL AI ACCOUNT', textAlign: TextAlign.center,
+        style: TextStyle(color: Color(0xFF737991), fontSize: 9, letterSpacing: 1.2)),
+    ]),
+  );
+}
+
+class _ProfileGroup extends StatelessWidget {
+  const _ProfileGroup({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 5),
+    decoration: BoxDecoration(color: const Color(0xFF10111B), borderRadius: BorderRadius.circular(19),
+      border: Border.all(color: const Color(0xFF292B43))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(left: 2, bottom: 8),
+        child: Text(title, style: const TextStyle(color: Color(0xFF9FA6C0), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.25))),
+      ...children,
+    ]),
+  );
+}
+
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({required this.icon, required this.title, required this.subtitle, required this.tint, required this.onTap, this.trailing});
+  final IconData icon;
+  final String title, subtitle;
+  final Color tint;
+  final Widget? trailing;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+      leading: Container(width: 39, height: 39, decoration: BoxDecoration(color: tint.withValues(alpha: .10), borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: tint, size: 21)),
+      title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+      subtitle: Padding(padding: const EdgeInsets.only(top: 3), child: Text(subtitle, style: const TextStyle(color: Color(0xFF969DB4), fontSize: 10))),
+      trailing: trailing ?? const Icon(Icons.chevron_right_rounded, color: Color(0xFF858BA3), size: 20),
+      onTap: onTap),
+    const Divider(color: Color(0xFF25283A), height: 1),
+  ]);
+}
+
+class _SmallStatus extends StatelessWidget {
+  const _SmallStatus({required this.label, required this.color});
+  final String label;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(color: color.withValues(alpha: .10), borderRadius: BorderRadius.circular(20), border: Border.all(color: color.withValues(alpha: .4))),
+    child: Text(label, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: .5)));
+}
+
+class _ValueLabel extends StatelessWidget {
+  const _ValueLabel({required this.value});
+  final String value;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Text(value, style: const TextStyle(color: Color(0xFFB9B8CE), fontSize: 10)),
+    const SizedBox(width: 3),
+    const Icon(Icons.chevron_right_rounded, color: Color(0xFF858BA3), size: 18),
+  ]);
+}
