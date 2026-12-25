@@ -18,6 +18,11 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate missing Android platform files
+        run: |
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            flutter create --platforms=android --org com.mjkai --project-name mjkai_app .
+          fi
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Dart code
@@ -33,3 +38,10 @@ jobs:
         run: flutter build web --release
       - name: Build Android release APK
         run: flutter build apk --release
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mjkai-android-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
