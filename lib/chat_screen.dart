@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'live_camera_screen.dart';
 import 'ai_models_screen.dart';
 import 'memory_screen.dart';
+import 'profile_screen.dart';
 
 const bg = Color(0xFF030306), panel = Color(0xFF101018), violet = Color(0xFF9B68FF), cyan = Color(0xFF38D9FF), pink = Color(0xFFF05CCB), muted = Color(0xFF9B96A8);
 
@@ -294,7 +295,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           ])),
           const Divider(color: Color(0xFF292238), height: 1),
           Padding(padding: const EdgeInsets.fromLTRB(8, 10, 8, 12), child: Row(children: [
-            _drawerNav(Icons.person_outline, 'Profile'),
+            _drawerNav(Icons.person_outline, 'Profile', onTap: () {
+              setState(() => drawerOpen = false);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
+            }),
             _drawerNav(Icons.add, 'New Chat', onTap: () { setState(() => drawerOpen = false); newChat(); }),
             _drawerNav(Icons.extension_outlined, 'Plugins'),
             _drawerNav(Icons.settings_outlined, 'Settings'),
