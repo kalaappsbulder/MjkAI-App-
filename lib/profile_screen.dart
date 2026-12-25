@@ -41,7 +41,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     SnackBar(content: Text(message), behavior: SnackBarBehavior.floating, backgroundColor: const Color(0xFF29223D)));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    final metadataName = user?.userMetadata?['full_name'] as String?;
+    final displayName = metadataName != null && metadataName.trim().isNotEmpty
+        ? metadataName.trim()
+        : (user?.email?.split('@').first ?? 'MJKAI User');
+    final displayEmail = user?.email ?? 'No email on account';
+    return Scaffold(
     backgroundColor: _profileBg,
     appBar: AppBar(
       backgroundColor: _profileBg, foregroundColor: Colors.white, elevation: 0,
@@ -76,12 +83,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const CircleAvatar(backgroundColor: Color(0xFF17213A),
               child: Icon(Icons.person_rounded, color: Colors.white, size: 42))),
           const SizedBox(width: 13),
-          const Expanded(child: Padding(padding: EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Your Name', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
-            SizedBox(height: 4),
-            Text('your@email.com', style: TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
-            SizedBox(height: 7),
-            Row(children: [Icon(Icons.verified_rounded, color: _profileCyan, size: 14), SizedBox(width: 5),
+          Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(displayEmail, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFA5ABC0), fontSize: 11)),
+            const SizedBox(height: 7),
+            const Row(children: [Icon(Icons.verified_rounded, color: _profileCyan, size: 14), SizedBox(width: 5),
               Text('MJKAI ACCOUNT', style: TextStyle(color: _profileCyan, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .7))]),
           ]))),
           IconButton(onPressed: () => _notice('Edit profile will be connected to account settings.'), icon: const Icon(Icons.edit_outlined, color: _profileCyan)),
@@ -138,6 +145,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         style: TextStyle(color: Color(0xFF737991), fontSize: 9, letterSpacing: 1.2)),
     ]),
   );
+  }
 }
 
 class _ProfileGroup extends StatelessWidget {
