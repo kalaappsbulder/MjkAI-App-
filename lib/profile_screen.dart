@@ -118,7 +118,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _ProfileRow(icon: Icons.download_outlined, title: 'Export Account Data', subtitle: 'Export your account information', tint: _profileViolet,
           onTap: () => _notice('Account data export will be available after backend integration.')),
         _ProfileRow(icon: Icons.logout_rounded, title: 'Sign Out', subtitle: 'Sign out from this device', tint: const Color(0xFFFF7185),
-          onTap: () => _notice('Sign out will be connected to authentication.')),
+          onTap: () async {
+            try {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                  (route) => false,
+                );
+              }
+            } catch (error) {
+              _notice('Sign out failed: $error');
+            }
+          }),
       ]),
       const SizedBox(height: 20),
       const Text('MJKAI  •  PERSONAL AI ACCOUNT', textAlign: TextAlign.center,
