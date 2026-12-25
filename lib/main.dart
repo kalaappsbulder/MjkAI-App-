@@ -18,7 +18,7 @@ class MjkAiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'MJ KAI',
+    title: 'MjkAI',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(useMaterial3: true),
     home: MjkAiSplashScreen(
