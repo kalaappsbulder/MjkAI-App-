@@ -132,7 +132,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             setState(() => pending.text = label);
           },
         );
-        if (mounted) {\n          setState(() => pending.text = result['result'] as String? ?? 'Task completed.');\n          if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }\n        }
+        if (mounted) {
+          setState(() => pending.text = result['result'] as String? ?? 'Task completed.');
+          if (speakNextReply) {
+            speakNextReply = false;
+            _speakMessage(messages.indexOf(pending));
+          }
+        }
       } else {
         final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
         if (mounted) {
