@@ -530,6 +530,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _copyMessage(i); }),
+        ListTile(leading: const Icon(Icons.extension_outlined, color: Color(0xFFBBA5F2)), title: const Text('Reconnect / manage plugins', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen())); }),
         ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
       ])));
   }
@@ -1030,31 +1031,28 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(color: const Color(0xFF090910), borderRadius: BorderRadius.circular(27)),
           child: Row(children: [
-            IconButton(tooltip: 'Attach', onPressed: listening ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
-            Expanded(child: listening
-              ? const Padding(padding: EdgeInsets.symmetric(vertical: 11), child: Text('Aap boliye, main sun raha hoon...', style: TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
+            IconButton(tooltip: 'Attach', onPressed: voiceConversationMode ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
+            Expanded(child: voiceConversationMode
+              ? Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Text(
+                  listening ? 'Aap boliye, main sun raha hoon...' : 'MjkAI jawab de raha hai...',
+                  style: const TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
               : TextField(controller: composer, focusNode: focus, minLines: 1, maxLines: 5,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   decoration: const InputDecoration(hintText: 'Message...', hintStyle: TextStyle(color: Color(0xFF9A95A7)),
                     border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
                   onSubmitted: (_) { if (hasText) send(); })),
-            if (listening) ...[
-              IconButton(tooltip: 'Pause / finish voice', onPressed: () => stopVoice(sendText: true),
-                icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
-              IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
-            ],
-            if (!listening)
+            if (!voiceConversationMode)
               IconButton(
                 tooltip: speechLocaleName == null ? 'Choose speech language' : 'Speech language: $speechLocaleName',
                 onPressed: _chooseSpeechLocale,
                 icon: const Icon(Icons.language_rounded, color: Color(0xFFBBA5F2), size: 21),
               ),
             Container(width: 46, height: 46, decoration: BoxDecoration(shape: BoxShape.circle,
-              color: listening ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
-              border: Border.all(color: listening ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
-              child: IconButton(tooltip: listening ? 'Stop listening' : hasText ? 'Send message' : 'Start voice',
-                onPressed: listening ? () => stopVoice(sendText: true) : hasText ? send : startVoice,
-                icon: Icon(listening ? Icons.stop_rounded : hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded, color: Colors.white, size: 23))),
+              color: voiceConversationMode ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
+              border: Border.all(color: voiceConversationMode ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
+              child: IconButton(tooltip: voiceConversationMode ? 'End voice call' : hasText ? 'Send message' : 'Start voice call',
+                onPressed: voiceConversationMode ? () => stopVoice() : hasText ? send : startVoice,
+                icon: Icon(voiceConversationMode ? Icons.call_end_rounded : hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded, color: Colors.white, size: 23))),
             const SizedBox(width: 2),
           ])),
       );
