@@ -23,6 +23,29 @@ void main() {
     expect(scaffold.backgroundColor, Colors.black);
   });
 
+
+  test('chat response parser accepts legacy JSON backend replies', () async {
+    final bytes = Stream<List<int>>.value(
+      utf8.encode('{"reply":"Salam! Main MjkAI hoon."}'),
+    );
+
+    expect(
+      await parseMjkAiChatResponse(bytes, contentType: 'application/json').toList(),
+      ['Salam! Main MjkAI hoon.'],
+    );
+  });
+
+  test('chat response parser surfaces legacy JSON backend errors', () async {
+    final bytes = Stream<List<int>>.value(
+      utf8.encode('{"error":"runtime unavailable"}'),
+    );
+
+    await expectLater(
+      parseMjkAiChatResponse(bytes, contentType: 'application/json').toList(),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('chat SSE parser joins chunks and emits each delta until done', () async {
     final chunks = Stream<List<int>>.fromIterable([
       utf8.encode('event: delta\ndata: {"text":"Hel'),
