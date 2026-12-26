@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mjkai_app/services/backend_api.dart';
 import 'package:mjkai_app/splash_screen.dart';
 
 void main() {
@@ -18,5 +21,36 @@ void main() {
     expect(find.text('SKIP'), findsNothing);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(scaffold.backgroundColor, Colors.black);
+  });
+
+  test('chat SSE parser joins chunks and emits each delta until done', () async {
+    final chunks = Stream<List<int>>.fromIterable([
+      utf8.encode('event: delta\ndata: {"text":"Hel'),
+      utf8.encode('lo"}\n\nevent: delta\ndata: {"text":" world"}\n\nevent: done\ndata: {"model":"MjkAI-1"}\n\n'),
+    ]);
+
+    expect(await parseMjkAiChatSse(chunks).toList(), ['Hello', ' world']);
+  });
+
+  test('chat SSE parser rejects a truncated stream', () async {
+    final chunks = Stream<List<int>>.value(
+      utf8.encode('event: delta\ndata: {"text":"partial"}\n\n'),
+    );
+
+    await expectLater(
+      parseMjkAiChatSse(chunks).toList(),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('chat SSE parser surfaces server error events', () async {
+    final chunks = Stream<List<int>>.value(
+      utf8.encode('event: error\ndata: {"error":"runtime unavailable"}\n\n'),
+    );
+
+    await expectLater(
+      parseMjkAiChatSse(chunks).toList(),
+      throwsA(isA<Exception>()),
+    );
   });
 }
