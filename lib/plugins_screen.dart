@@ -188,10 +188,42 @@ class PluginCategoryScreen extends StatefulWidget {
   State<PluginCategoryScreen> createState() => _PluginCategoryScreenState();
 }
 
-class _PluginCategoryScreenState extends State<PluginCategoryScreen> {
+class _PluginCategoryScreenState extends State<PluginCategoryScreen> with WidgetsBindingObserver {
   final _search = TextEditingController();
+  late Map<String, List<Map<String, dynamic>>> _accounts = Map.from(widget.accounts);
+
   @override
-  void dispose() { _search.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshAccounts();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshAccounts();
+  }
+
+  Future<void> _refreshAccounts() async {
+    try {
+      final rows = await MjkAiBackend.instance.getConnectedAccounts();
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final account in rows) {
+        final app = account['app'];
+        final slug = app is Map ? app['name_slug']?.toString() ?? '' : '';
+        if (slug.isNotEmpty) (grouped[slug] ??= []).add(account);
+      }
+      if (mounted) setState(() => _accounts = grouped);
+      await widget.onChanged();
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +242,7 @@ class _PluginCategoryScreenState extends State<PluginCategoryScreen> {
         Expanded(child: ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), itemCount: apps.length,
           separatorBuilder: (_, __) => const SizedBox(height: 10),
-          itemBuilder: (context, index) => _AppTile(app: apps[index], accounts: widget.accounts[apps[index].slug] ?? const [], onChanged: widget.onChanged),
+          itemBuilder: (context, index) => _AppTile(app: apps[index], accounts: _accounts[apps[index].slug] ?? const [], onChanged: _refreshAccounts),
         )),
       ])),
     );
