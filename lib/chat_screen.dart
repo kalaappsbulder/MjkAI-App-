@@ -40,7 +40,7 @@ class _ChatMessage {
   final DateTime time;
 }
 
-class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin {
+class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final composer = TextEditingController();
   final focus = FocusNode();
   final scroll = ScrollController();
