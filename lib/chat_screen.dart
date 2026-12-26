@@ -420,12 +420,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         pauseFor: const Duration(seconds: 2),
         partialResults: true,
         cancelOnError: false,
-        onStatus: (status) {
-          if (!mounted) return;
-          if ((status == 'done' || status == 'notListening') && listening) {
-            setState(() => listening = false);
-          }
-        },
         onResult: (result) {
           if (!mounted || !voiceConversationMode) return;
           final words = result.recognizedWords.trim();
