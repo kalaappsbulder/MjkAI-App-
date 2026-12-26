@@ -99,7 +99,7 @@ class MjkAiBackend {
           .timeout(const Duration(seconds: 300))) {
         if (line.isEmpty) {
           if (dataLines.isNotEmpty) {
-            final data = dataLines.join('\\n');
+            final data = dataLines.join('\n');
             if (event == 'delta') {
               final decoded = jsonDecode(data) as Map<String, dynamic>;
               final text = decoded['text'];
