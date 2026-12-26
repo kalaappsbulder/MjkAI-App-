@@ -99,6 +99,38 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       .subscribe();
   }
 
+  Future<void> _deleteHistoryJob(Map<String, dynamic> job) async {
+    final jobId = job['id']?.toString();
+    if (jobId == null || jobId.isEmpty) {
+      snack('This history item has no valid ID.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF211B30),
+        title: const Text('Delete this chat history?', style: TextStyle(color: Colors.white)),
+        content: const Text('This permanently deletes the selected task and its saved messages.', style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final client = Supabase.instance.client;
+      await client.from('messages').delete().eq('job_id', jobId);
+      await client.from('notifications').delete().eq('job_id', jobId);
+      await client.from('secrets_requests').delete().eq('job_id', jobId);
+      await client.from('jobs').delete().eq('id', jobId).eq('user_id', client.auth.currentUser!.id);
+      await _loadHistory();
+      if (mounted) snack('Chat history deleted.');
+    } catch (error) {
+      if (mounted) snack('Could not delete chat history: $error');
+    }
+  }
+
   void _openHistoryJob(Map<String, dynamic> job) {
     final prompt = job['prompt'] as String? ?? '';
     final result = job['result'] as String? ?? job['error'] as String? ??
@@ -122,6 +154,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       if (mounted) snack('Prompt copied');
     } else if (action == 'share') {
       await Share.share('MjkAI task:\n\n$prompt\n\n$result');
+    } else if (action == 'delete') {
+      await _deleteHistoryJob(job);
     }
   }
 
@@ -859,6 +893,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                     PopupMenuItem(value: 'open', child: Text('Open task')),
                     PopupMenuItem(value: 'copy', child: Text('Copy prompt')),
                     PopupMenuItem(value: 'share', child: Text('Share task')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete history')),
                   ],
                 ),
                 onTap: () => _openHistoryJob(job),
