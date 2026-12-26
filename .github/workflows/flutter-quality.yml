@@ -73,6 +73,15 @@ jobs:
           if 'android:scheme="com.mjkai.app"' not in activity_text:
               activity_text = activity_text.replace('</activity>', callback + chr(10) + '        </activity>')
               source = source[:activity_start] + activity_text + source[activity_end:]
+          # Android 11+ package visibility: expose the platform speech recognition service.
+          queries = '''<queries>
+              <intent>
+                  <action android:name="android.speech.RecognitionService"/>
+              </intent>
+          </queries>
+          '''
+          if 'android.speech.RecognitionService' not in source:
+              source = source.replace('<application', queries + '\\n    <application', 1)
           manifest.write_text(source)
 
           kotlin_root = Path('android/app/src/main/kotlin')
