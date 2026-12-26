@@ -177,7 +177,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           speakNextReply = true;
           unawaited(speech.stop());
           final command = recognized.replaceFirst(
-            RegExp(r'^(hey|hello)\\s+(mjkai|mjk\\s+ai|em jay kay eye)[, ]*', caseSensitive: false),
+            RegExp(r'^(hey|hello)\s+(mjkai|mjk\s+ai|em jay kay eye)[, ]*', caseSensitive: false),
             '',
           ).trim();
           if (command.isNotEmpty) {
@@ -190,7 +190,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       );
     } catch (_) {
       wakeListening = false;
-      _scheduleWakeRestart();
+      if (mounted) {
+        setState(() => wakeWordEnabled = false);
+        snack('Wake phrase is unavailable on this device.');
+      }
     }
   }
 
