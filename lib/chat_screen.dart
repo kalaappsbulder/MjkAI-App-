@@ -151,7 +151,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           },
         );
       }
-      if (!speechReady || !wakeWordEnabled || voiceConversationMode || !mounted) return;
+      if (!speechReady) {
+        wakeListening = false;
+        if (mounted) {
+          setState(() => wakeWordEnabled = false);
+          unawaited(Supabase.instance.client.auth.updateUser(UserAttributes(data: {'voice_wake_enabled': false})));
+          snack('Speech recognition is unavailable; wake phrase was turned off.');
+        }
+        return;
+      }
+      if (!wakeWordEnabled || voiceConversationMode || !mounted) return;
       wakeListening = true;
       await speech.listen(
         localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
@@ -721,8 +730,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       } catch (_) {
         // The platform may not expose a voice catalogue; use its default voice.
       }
-      // Keep the microphone off while TTS is speaking. This prevents the
-      // recognizer from transcribing the assistant's own loudspeaker output.
+      // Keep speech recognition stopped during TTS. A separate recorder uses
+      // Android voice-communication AEC/noise suppression only for interruption detection.
       await speech.stop();
       await tts.awaitSpeakCompletion(true);
       if (voiceConversationMode) await _startBargeInMonitor();
