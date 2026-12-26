@@ -74,7 +74,7 @@ jobs:
           kotlin = activity.read_text()
           kotlin = kotlin.replace('import io.flutter.embedding.android.FlutterActivity',
                                   'import io.flutter.embedding.android.FlutterFragmentActivity')
-          kotlin = re.sub(r':\s*FlutterActivity\s*\\(', ': FlutterFragmentActivity(', kotlin)
+          kotlin = kotlin.replace('FlutterActivity()', 'FlutterFragmentActivity()')
           if 'FlutterFragmentActivity' not in kotlin:
               raise SystemExit('Could not configure FlutterFragmentActivity for local_auth')
           activity.write_text(kotlin)
