@@ -66,6 +66,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
+    unawaited(_loadResponseLanguage());
     _subscribeRealtime();
   }
 
@@ -76,6 +77,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     tts.stop();
     if (realtimeChannel != null) { unawaited(Supabase.instance.client.removeChannel(realtimeChannel!)); }
     glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+  }
+
+  Future<void> _loadResponseLanguage() async {
+    final saved = Supabase.instance.client.auth.currentUser?.userMetadata?['response_language'];
+    if (saved is String && (saved == 'English' || saved == 'Roman Urdu') && mounted) {
+      setState(() => responseLanguage = saved);
+    }
   }
 
   Future<void> _loadHistory() async {
@@ -198,11 +206,21 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
+    final previousLanguage = responseLanguage;
     final lowerPrompt = prompt.toLowerCase();
     if (RegExp(r'\b(english mein baat karo|speak in english|switch to english|reply in english)\b').hasMatch(lowerPrompt)) {
       responseLanguage = 'English';
     } else if (RegExp(r'\b(roman urdu mein baat karo|urdu mein baat karo|wapis roman urdu|back to roman urdu)\b').hasMatch(lowerPrompt)) {
       responseLanguage = 'Roman Urdu';
+    }
+    if (responseLanguage != previousLanguage) {
+      try {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'response_language': responseLanguage}),
+        );
+      } catch (_) {
+        if (mounted) snack('Language preference could not be saved to your account.');
+      }
     }
     final languageInstruction = responseLanguage == 'English'
         ? 'Reply in English unless the user explicitly asks to change language.'
