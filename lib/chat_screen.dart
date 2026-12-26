@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -7,6 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
@@ -50,6 +52,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Timer? silenceTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
+  final AudioRecorder bargeInRecorder = AudioRecorder();
+  StreamSubscription<Uint8List>? bargeInPcmSubscription;
+  StreamSubscription<Amplitude>? bargeInAmplitudeSubscription;
+  int _bargeInVoiceFrames = 0;
+  bool _bargeInTriggered = false;
   RealtimeChannel? realtimeChannel;
   bool speechReady = false;
   String? speechLocaleId;
@@ -75,6 +82,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     silenceTimer?.cancel();
     speech.stop();
     tts.stop();
+    unawaited(_disposeBargeInRecorder());
     if (realtimeChannel != null) { unawaited(Supabase.instance.client.removeChannel(realtimeChannel!)); }
     glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
   }
@@ -430,6 +438,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     speakNextReply = false;
     silenceTimer?.cancel();
     await tts.stop();
+    await _stopBargeInMonitor();
     await speech.stop();
     if (!mounted) return;
     setState(() => listening = false);
@@ -493,6 +502,65 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     }
   }
 
+  Future<void> _startBargeInMonitor() async {
+    _bargeInTriggered = false;
+    _bargeInVoiceFrames = 0;
+    try {
+      if (!await bargeInRecorder.hasPermission()) return;
+      final pcm = await bargeInRecorder.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: 16000,
+        numChannels: 1,
+        echoCancel: true,
+        noiseSuppress: true,
+        androidConfig: AndroidRecordConfig(
+          audioSource: AndroidAudioSource.voiceCommunication,
+        ),
+      ));
+      // Keep the PCM stream drained; amplitude monitoring is used only for VAD.
+      bargeInPcmSubscription = pcm.listen((_) {});
+      bargeInAmplitudeSubscription = bargeInRecorder
+          .onAmplitudeChanged(const Duration(milliseconds: 180))
+          .listen((amplitude) {
+        if (!voiceConversationMode || _bargeInTriggered) return;
+        // AEC/noise suppression reduce speaker echo before this threshold.
+        if (amplitude.current > -30) {
+          _bargeInVoiceFrames++;
+        } else {
+          _bargeInVoiceFrames = 0;
+        }
+        if (_bargeInVoiceFrames >= 3) {
+          _bargeInTriggered = true;
+          unawaited(_handleBargeIn());
+        }
+      });
+    } catch (_) {
+      // If the device cannot provide AEC, keep the microphone off during TTS.
+    }
+  }
+
+  Future<void> _stopBargeInMonitor() async {
+    await bargeInAmplitudeSubscription?.cancel();
+    bargeInAmplitudeSubscription = null;
+    await bargeInPcmSubscription?.cancel();
+    bargeInPcmSubscription = null;
+    try {
+      if (await bargeInRecorder.isRecording()) await bargeInRecorder.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _handleBargeIn() async {
+    await tts.stop();
+    await _stopBargeInMonitor();
+    if (!voiceConversationMode || !mounted) return;
+    await _listenForBargeIn();
+  }
+
+  Future<void> _disposeBargeInRecorder() async {
+    await _stopBargeInMonitor();
+    await bargeInRecorder.dispose();
+  }
+
   Future<void> _speakMessage(int i) async {
     if (i < 0 || i >= messages.length) return;
     final text = messages[i].text.trim();
@@ -538,8 +606,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       // recognizer from transcribing the assistant's own loudspeaker output.
       await speech.stop();
       await tts.awaitSpeakCompletion(true);
+      if (voiceConversationMode) await _startBargeInMonitor();
       await tts.speak(text);
-      if (voiceConversationMode && mounted) {
+      await _stopBargeInMonitor();
+      if (voiceConversationMode && mounted && !_bargeInTriggered) {
         await _listenForBargeIn();
       }
     } catch (e) {
