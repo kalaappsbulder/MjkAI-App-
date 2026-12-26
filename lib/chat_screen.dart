@@ -435,7 +435,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           }
         }
       } else {
-        final reply = await MjkAiBackend.instance.sendChatMessage(instructedPrompt, history: history);
+        await for (final delta in MjkAiBackend.instance.sendChatMessageStream(instructedPrompt, history: history)) {
+          if (!mounted) break;
+          setState(() {
+            if (pending.text == 'Thinking…') pending.text = '';
+            pending.text += delta;
+          });
+        }
         if (mounted) {
           setState(() {
             pending.text = pending.text
