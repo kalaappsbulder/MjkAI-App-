@@ -3,18 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mjkai_app/splash_screen.dart';
 
 void main() {
-  testWidgets('splash screen renders without a skip control', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: MjkAiSplashScreen(duration: Duration.zero),
-    ));
-
-    expect(find.byType(Scaffold), findsOneWidget);
-    expect(find.text('SKIP'), findsNothing);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, Colors.black);
-  });
-
-  testWidgets('MJKAI splash screen renders its brand on a black canvas', (tester) async {
+  testWidgets('MJKAI splash renders without a skip button on black canvas', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: MjkAiSplashScreen(duration: Duration.zero),
     ));
