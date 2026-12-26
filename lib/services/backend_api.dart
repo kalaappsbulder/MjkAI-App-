@@ -80,6 +80,33 @@ class MjkAiBackend {
   }
 
 
+
+  Future<List<Map<String, dynamic>>> getIntegrationApps({String query = '', String category = 'All'}) async {
+    final params = <String, String>{'limit': '100'};
+    if (query.trim().isNotEmpty) params['q'] = query.trim();
+    if (category != 'All') params['category'] = category;
+    final result = await _request('GET', '/api/integrations/apps?\u0024{Uri(queryParameters: params).query}');
+    return (result['apps'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> getConnectedAccounts() async {
+    final result = await _request('GET', '/api/integrations/accounts');
+    return (result['accounts'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
+  Future<String> createIntegrationConnectUrl(String appSlug) async {
+    final result = await _request('POST', '/api/integrations/connect', body: {'app_slug': appSlug});
+    final url = result['url'];
+    if (url is! String || !url.startsWith('https://')) {
+      throw StateError('The integration provider did not return a valid secure connection link.');
+    }
+    return url;
+  }
+
+  Future<void> disconnectIntegration(String accountId) async {
+    await _request('DELETE', '/api/integrations/accounts/\u0024{Uri.encodeComponent(accountId)}');
+  }
+
   Future<List<Map<String, dynamic>>> getNotifications() async {
     final result = await _request('GET', '/api/notifications');
     return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
