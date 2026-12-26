@@ -51,7 +51,6 @@ class MjkAiBackend {
     return (result['job'] as Map).cast<String, dynamic>();
   }
 
-
   Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 12), void Function(Map<String, dynamic>)? onUpdate}) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
@@ -91,34 +90,7 @@ class MjkAiBackend {
         throw Exception(message);
       }
 
-      String event = 'message';
-      final dataLines = <String>[];
-      await for (final line in response.stream
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .timeout(const Duration(seconds: 300))) {
-        if (line.isEmpty) {
-          if (dataLines.isNotEmpty) {
-            final data = dataLines.join('\n');
-            if (event == 'delta') {
-              final decoded = jsonDecode(data) as Map<String, dynamic>;
-              final text = decoded['text'];
-              if (text is String && text.isNotEmpty) yield text;
-            } else if (event == 'error') {
-              final decoded = jsonDecode(data) as Map<String, dynamic>;
-              throw Exception(decoded['error'] ?? 'MjkAI streaming failed.');
-            }
-          }
-          event = 'message';
-          dataLines.clear();
-          continue;
-        }
-        if (line.startsWith('event:')) {
-          event = line.substring(6).trim();
-        } else if (line.startsWith('data:')) {
-          dataLines.add(line.substring(5).trimLeft());
-        }
-      }
+      yield* parseMjkAiChatSse(response.stream);
     } finally {
       client.close();
     }
@@ -136,9 +108,58 @@ class MjkAiBackend {
     return reply.trim();
   }
 
-
   Future<List<Map<String, dynamic>>> getNotifications() async {
     final result = await _request('GET', '/api/notifications');
     return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+}
+
+/// Decodes the server-sent events used by /api/chat.
+/// A successful stream must finish with a "done" event; truncated streams fail.
+Stream<String> parseMjkAiChatSse(Stream<List<int>> bytes) async* {
+  var event = 'message';
+  final dataLines = <String>[];
+  var sawDone = false;
+
+  String? consumeFrame() {
+    if (dataLines.isEmpty) return null;
+    final data = dataLines.join('\n');
+    switch (event) {
+      case 'delta':
+        final decoded = jsonDecode(data) as Map<String, dynamic>;
+        final text = decoded['text'];
+        return text is String && text.isNotEmpty ? text : null;
+      case 'error':
+        final decoded = jsonDecode(data) as Map<String, dynamic>;
+        throw Exception(decoded['error'] ?? 'MjkAI streaming failed.');
+      case 'done':
+        sawDone = true;
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  await for (final line in bytes
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())) {
+    if (line.isEmpty) {
+      final text = consumeFrame();
+      if (text != null) yield text;
+      event = 'message';
+      dataLines.clear();
+    } else if (line.startsWith(':')) {
+      continue;
+    } else if (line.startsWith('event:')) {
+      event = line.substring(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.add(line.substring(5).trimLeft());
+    }
+  }
+
+  final finalText = consumeFrame();
+  if (finalText != null) yield finalText;
+  if (!sawDone) {
+    throw StateError('MjkAI chat stream ended before the completion event.');
   }
 }
