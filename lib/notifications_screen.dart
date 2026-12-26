@@ -1,5 +1,6 @@
 import 'widgets/mjkai_toast_notification.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 
 const _bg = Color(0xFF030306);
@@ -16,6 +17,27 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   bool push = true, task = true, response = true, running = true,
       downloads = true, signIn = true, permissions = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final data = Supabase.instance.client.auth.currentUser?.userMetadata ?? {};
+    push = data['notify_push'] as bool? ?? true;
+    task = data['notify_task_completed'] as bool? ?? true;
+    response = data['notify_ai_response'] as bool? ?? true;
+    running = data['notify_running_tasks'] as bool? ?? true;
+    downloads = data['notify_downloads'] as bool? ?? true;
+    signIn = data['notify_sign_in'] as bool? ?? true;
+    permissions = data['notify_permission_changes'] as bool? ?? true;
+  }
+
+  Future<void> _saveNotification(String key, bool value) async {
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {key: value}));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Notification preference could not be saved.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -42,22 +64,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
 
       _group('GENERAL', [
-        _switchTile(Icons.notifications_active_outlined, 'Push Notifications', 'Receive important alerts and updates', push, (v) => setState(() => push = v), _cyan),
+        _switchTile(Icons.notifications_active_outlined, 'Push Notifications', 'Receive important alerts and updates', push, (v) { setState(() => push = v); _saveNotification('notify_push', v); }, _cyan),
       ]),
       const SizedBox(height: 18),
       _group('AI ACTIVITY ALERTS', [
-        _switchTile(Icons.check_circle_outline, 'Task Completed', 'Get notified when tasks are finished', task, (v) => setState(() => task = v), const Color(0xFF00D9A6)),
-        _switchTile(Icons.chat_bubble_outline, 'AI Response Ready', 'Get notified when AI has a response', response, (v) => setState(() => response = v), _violet),
+        _switchTile(Icons.check_circle_outline, 'Task Completed', 'Get notified when tasks are finished', task, (v) { setState(() => task = v); _saveNotification('notify_task_completed', v); }, const Color(0xFF00D9A6)),
+        _switchTile(Icons.chat_bubble_outline, 'AI Response Ready', 'Get notified when AI has a response', response, (v) { setState(() => response = v); _saveNotification('notify_ai_response', v); }, _violet),
       ]),
       const SizedBox(height: 18),
       _group('BACKGROUND TASKS', [
-        _switchTile(Icons.sync_rounded, 'Running Tasks', 'Updates on background activities', running, (v) => setState(() => running = v), _cyan),
-        _switchTile(Icons.download_outlined, 'Download Progress', 'Track model and file downloads', downloads, (v) => setState(() => downloads = v), _violet),
+        _switchTile(Icons.sync_rounded, 'Running Tasks', 'Updates on background activities', running, (v) { setState(() => running = v); _saveNotification('notify_running_tasks', v); }, _cyan),
+        _switchTile(Icons.download_outlined, 'Download Progress', 'Track model and file downloads', downloads, (v) { setState(() => downloads = v); _saveNotification('notify_downloads', v); }, _violet),
       ]),
       const SizedBox(height: 18),
       _group('SECURITY ALERTS', [
-        _switchTile(Icons.shield_outlined, 'New Sign-in', 'Alert when a new device signs in', signIn, (v) => setState(() => signIn = v), _cyan),
-        _switchTile(Icons.gpp_maybe_outlined, 'Permission Changes', 'Get notified about permission updates', permissions, (v) => setState(() => permissions = v), _violet),
+        _switchTile(Icons.shield_outlined, 'New Sign-in', 'Alert when a new device signs in', signIn, (v) { setState(() => signIn = v); _saveNotification('notify_sign_in', v); }, _cyan),
+        _switchTile(Icons.gpp_maybe_outlined, 'Permission Changes', 'Get notified about permission updates', permissions, (v) { setState(() => permissions = v); _saveNotification('notify_permission_changes', v); }, _violet),
       ]),
       const SizedBox(height: 18),
       Container(padding: const EdgeInsets.all(16), decoration: _decoration(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
