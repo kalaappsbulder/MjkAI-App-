@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'ai_models_screen.dart';
 import 'notifications_screen.dart';
 import 'privacy_security_screen.dart';
 import 'sync_devices_screen.dart';
@@ -22,7 +23,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool notifications = true;
   String language = 'English';
-  String engine = 'Automatic Selection';
   String voice = 'MJKAI Natural';
   String response = 'Balanced';
 
@@ -32,7 +32,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final metadata = Supabase.instance.client.auth.currentUser?.userMetadata ?? {};
     notifications = metadata['notifications_enabled'] as bool? ?? true;
     language = metadata['assistant_language'] as String? ?? 'Roman Urdu';
-    engine = metadata['default_ai_engine'] as String? ?? 'Automatic Selection';
     voice = metadata['assistant_voice'] as String? ?? 'MJKAI Natural';
     response = metadata['response_style'] as String? ?? 'Balanced';
   }
@@ -86,8 +85,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
       const SizedBox(height: 18),
       _section('AI PREFERENCES', [
-        _tile(Icons.psychology_alt_outlined, 'Default AI Engine', 'Choose how MJKAI selects models', engine,
-          () => choose('Default AI Engine', engine, ['Automatic Selection', 'Local AI First', 'Cloud AI First'], (v) { setState(() => engine = v); unawaited(_saveSetting('default_ai_engine', v)); })),
+        _tile(Icons.psychology_alt_outlined, 'AI Engine', 'View the currently configured MJKAI model', 'MjkAI-1',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiModelsScreen()))),
         _tile(Icons.graphic_eq_rounded, 'Voice & Speech', 'Assistant voice and speech settings', voice,
           () => choose('Assistant Voice', voice, ['MJKAI Natural', 'Calm', 'Energetic'], (v) { setState(() => voice = v); unawaited(_saveSetting('assistant_voice', v)); })),
         _tile(Icons.chat_bubble_outline_rounded, 'Response Style', 'Choose answer length and detail', response,
