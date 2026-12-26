@@ -56,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   String? speechLocaleName;
   bool speakNextReply = false;
   bool voiceConversationMode = false;
+  String responseLanguage = 'Roman Urdu';
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
@@ -163,6 +164,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
+    final lowerPrompt = prompt.toLowerCase();
+    if (RegExp(r'\b(english mein baat karo|speak in english|switch to english|reply in english)\b').hasMatch(lowerPrompt)) {
+      responseLanguage = 'English';
+    } else if (RegExp(r'\b(roman urdu mein baat karo|urdu mein baat karo|wapis roman urdu|back to roman urdu)\b').hasMatch(lowerPrompt)) {
+      responseLanguage = 'Roman Urdu';
+    }
+    final languageInstruction = responseLanguage == 'English'
+        ? 'Reply in English unless the user explicitly asks to change language.'
+        : 'Reply only in Roman Urdu (Urdu written using Latin letters), even if the user speaks Hindi, Urdu, or another language. Keep using Roman Urdu until the user explicitly says: English mein baat karo. Do not reply in Devanagari or Urdu script.';
+    final instructedPrompt = '$languageInstruction\\n\\nUser: $prompt';
     final history = messages
         .where((m) => m.text.isNotEmpty && m.text != 'Thinking…')
         .toList()
@@ -205,7 +216,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           }
         }
       } else {
-        final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
+        final reply = await MjkAiBackend.instance.sendChatMessage(instructedPrompt, history: history);
         if (mounted) {
           setState(() {
             pending.text = reply
