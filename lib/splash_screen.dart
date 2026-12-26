@@ -71,17 +71,18 @@ class _MjkAiSplashScreenState extends State<MjkAiSplashScreen>
 
   void _finishNow() {
     if (!mounted || _finished) return;
-    _finishNow();
+    _finished = true;
+    widget.onFinished?.call();
   }
 
   Future<void> _playSequence() async {
     await Future<void>.delayed(const Duration(milliseconds: 650));
-    if (!mounted) return;
+    if (!mounted || _finished) return;
     await _logoController.forward();
-    if (!mounted) return;
+    if (!mounted || _finished) return;
     _glowController.forward();
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (!mounted) return;
+    if (!mounted || _finished) return;
     await _textController.forward();
     final remaining = widget.duration - const Duration(milliseconds: 3300);
     if (remaining > Duration.zero) {
@@ -199,12 +200,24 @@ class _MjkAiSplashScreenState extends State<MjkAiSplashScreen>
                         opacity: _taglineFade.value * 0.45,
                         child: const Text(
                           'INTELLIGENCE. WITHOUT LIMITS.',
-                          style: TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 2.2),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            letterSpacing: 2.2,
+                          ),
                         ),
                       ),
                       TextButton(
                         onPressed: _finishNow,
-                        child: const Text('SKIP', style: TextStyle(color: _cyan, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                        child: const Text(
+                          'SKIP',
+                          style: TextStyle(
+                            color: _cyan,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
                       ),
                     ],
                   ),
