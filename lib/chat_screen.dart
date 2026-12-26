@@ -53,6 +53,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Timer? wakeRestartTimer;
   bool wakeWordEnabled = false;
   bool wakeListening = false;
+  bool _appInForeground = true;
   bool voiceListenArmed = false;
   bool voiceInputSubmitting = false;
   Timer? voiceListenRestartTimer;
@@ -88,9 +89,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _appInForeground = true;
       if (wakeWordEnabled && !voiceConversationMode) unawaited(_startWakeWordListener());
       return;
     }
+    _appInForeground = false;
     wakeRestartTimer?.cancel();
     if (wakeListening) {
       wakeListening = false;
@@ -168,7 +171,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _startWakeWordListener() async {
-    if (!wakeWordEnabled || voiceConversationMode || wakeListening || !mounted) return;
+    if (!wakeWordEnabled || voiceConversationMode || wakeListening || !_appInForeground || !mounted) return;
     try {
       if (!speechReady) {
         speechReady = await speech.initialize(
@@ -625,7 +628,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
     if (!sendText) composer.clear();
     if (sendText && composer.text.trim().isNotEmpty) send();
-    if (wakeWordEnabled) unawaited(_startWakeWordListener());
+    if (wakeWordEnabled && _appInForeground) unawaited(_startWakeWordListener());
   }
 
   Future<void> _copyMessage(int i) async {
