@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -19,7 +20,13 @@ class _PinLockScreenState extends State<PinLockScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (kIsWeb) {
+        if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
+      } else {
+        _unlock();
+      }
+    });
   }
 
   Future<void> _unlock() async {
