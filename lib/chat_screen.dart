@@ -76,6 +76,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
@@ -85,7 +86,22 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (wakeWordEnabled && !voiceConversationMode) unawaited(_startWakeWordListener());
+      return;
+    }
+    wakeRestartTimer?.cancel();
+    if (wakeListening) {
+      wakeListening = false;
+      unawaited(speech.stop());
+    }
+    if (voiceConversationMode) unawaited(stopVoice());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     silenceTimer?.cancel();
     wakeRestartTimer?.cancel();
     voiceListenRestartTimer?.cancel();
