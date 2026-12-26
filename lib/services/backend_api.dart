@@ -14,13 +14,13 @@ class MjkAiBackend {
     return {'authorization': 'Bearer $token', 'content-type': 'application/json', 'accept': 'application/json'};
   }
 
-  Future<Map<String, dynamic>> _request(String method, String path, {Map<String, dynamic>? body}) async {
+  Future<Map<String, dynamic>> _request(String method, String path, {Map<String, dynamic>? body, Duration timeout = const Duration(seconds: 30)}) async {
     final uri = Uri.parse('$baseUrl$path');
     final headers = await _headers();
     late http.Response response;
     switch (method) {
       case 'GET': response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
-      case 'POST': response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 30)); break;
+      case 'POST': response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(timeout); break;
       case 'PATCH': response = await http.patch(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 20)); break;
       case 'DELETE': response = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
       default: throw UnsupportedError('Unsupported HTTP method: $method');
@@ -71,7 +71,7 @@ class MjkAiBackend {
     final result = await _request('POST', '/api/chat', body: {
       'prompt': prompt,
       'history': history,
-    });
+    }, timeout: const Duration(minutes: 6));
     final reply = result['reply'];
     if (reply is! String || reply.trim().isEmpty) {
       throw StateError('MjkAI returned an empty response.');
