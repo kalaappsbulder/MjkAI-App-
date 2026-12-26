@@ -862,15 +862,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: cyan)),
             ))),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
-            _drawerGrid('ACTIONS', const [
-              (Icons.queue_rounded, 'Queue'), (Icons.play_circle_outline, 'Running'), (Icons.receipt_long_outlined, 'Logs'),
-              (Icons.fact_check_outlined, 'Approvals'), (Icons.view_in_ar_outlined, 'Models'), (Icons.code_rounded, 'Repo'),
-              (Icons.rocket_launch_outlined, 'Deploy'), (Icons.history_rounded, 'History'), (Icons.settings_outlined, 'Settings'),
+            _drawerGrid('FEATURES', const [
+              (Icons.view_in_ar_outlined, 'Models'), (Icons.psychology_outlined, 'Memory'),
+              (Icons.smart_toy_outlined, 'Local AI'), (Icons.cloud_outlined, 'Cloud AI'),
+              (Icons.task_alt_rounded, 'Tasks & Automation'), (Icons.folder_copy_outlined, 'Projects'),
+              (Icons.extension_outlined, 'Plugins'), (Icons.settings_outlined, 'Settings'),
             ]),
-            _drawerGrid('CONTROLS', const [
-              (Icons.add_task_rounded, 'New Job'), (Icons.play_arrow_rounded, 'Resume'), (Icons.pause_rounded, 'Pause'),
-              (Icons.refresh_rounded, 'Retry'), (Icons.verified_outlined, 'Verify'), (Icons.key_outlined, 'Secrets'),
-              (Icons.notifications_outlined, 'Notify'), (Icons.delete_sweep_outlined, 'Clear'), (Icons.lock_outline, 'Lock'),
+            _drawerGrid('CHAT CONTROLS', const [
+              (Icons.add_task_rounded, 'New Chat'), (Icons.refresh_rounded, 'Refresh History'),
+              (Icons.delete_sweep_outlined, 'Clear Chat'), (Icons.lock_outline, 'Lock'),
             ]),
             const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
             Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
@@ -946,26 +946,41 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       case 'Models':
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
         break;
+      case 'Memory':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MemoryScreen()));
+        break;
+      case 'Local AI':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalAiScreen()));
+        break;
+      case 'Cloud AI':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()));
+        break;
+      case 'Tasks & Automation':
+      case 'History':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
+        break;
+      case 'Projects':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectsScreen()));
+        break;
+      case 'Plugins':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+        break;
       case 'Settings':
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
         break;
-      case 'History':
-      case 'Queue':
-      case 'Running':
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
-        break;
-      case 'New Job':
+      case 'New Chat':
         newChat();
         focus.requestFocus();
         break;
-      case 'Clear':
+      case 'Refresh History':
+        _loadHistory();
+        break;
+      case 'Clear Chat':
         newChat();
         break;
       case 'Lock':
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
         break;
-      default:
-        snack('$action is not connected to a backend action yet.');
     }
   }
 
