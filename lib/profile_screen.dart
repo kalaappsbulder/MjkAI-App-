@@ -48,7 +48,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _savePreference(String key, String value) async {
     try {
-      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {key: value}));
+      final data = <String, dynamic>{key: value};
+      if (key == 'assistant_language') data['response_language'] = value;
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: data));
       if (mounted) _notice('Preference saved.');
     } catch (error) {
       if (mounted) _notice('Could not save preference: $error');
@@ -287,7 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _ProfileGroup(title: 'ASSISTANT PREFERENCES', children: [
         _ProfileRow(icon: Icons.language_rounded, title: 'Language', subtitle: 'Change MJKAI language', tint: _profileCyan,
           trailing: _ValueLabel(value: _language),
-          onTap: () => _choose('Assistant Language', _language, ['Roman Urdu', 'English', 'Urdu', 'Hindi', 'Arabic', 'Spanish'], (v) { setState(() => _language = v); unawaited(_savePreference('assistant_language', v)); })),
+          onTap: () => _choose('Assistant Language', _language, ['Roman Urdu', 'English'], (v) { setState(() => _language = v); unawaited(_savePreference('assistant_language', v)); })),
         _ProfileRow(icon: Icons.graphic_eq_rounded, title: 'Assistant Voice', subtitle: 'Choose voice and speaking style', tint: _profileViolet,
           trailing: _ValueLabel(value: _voice),
           onTap: () => _choose('Assistant Voice', _voice, ['Nova', 'Alloy', 'Echo', 'Shimmer'], (v) { setState(() => _voice = v); unawaited(_savePreference('assistant_voice', v)); })),
