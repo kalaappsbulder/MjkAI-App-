@@ -66,6 +66,14 @@ jobs:
                   source = source.replace('<application', tag + chr(10) + '    <application', 1)
           manifest.write_text(source)
 
+          # The record plugin's Android implementation requires API 23+.
+          for gradle_file in (Path('android/app/build.gradle'), Path('android/app/build.gradle.kts')):
+              if gradle_file.exists():
+                  gradle = gradle_file.read_text()
+                  gradle = gradle.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 23')
+                  gradle = gradle.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+                  gradle_file.write_text(gradle)
+
           kotlin_root = Path('android/app/src/main/kotlin')
           activities = list(kotlin_root.rglob('MainActivity.kt'))
           if len(activities) != 1:
