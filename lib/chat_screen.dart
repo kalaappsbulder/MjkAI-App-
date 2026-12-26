@@ -792,6 +792,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       (Icons.search, 'Search in conversation'),
       (Icons.share_outlined, 'Share conversation'),
       (Icons.download_outlined, 'Export conversation'),
+      (Icons.extension_outlined, 'Reconnect / manage plugins'),
       (Icons.delete_outline, 'Delete conversation'),
       (Icons.hearing, wakeWordEnabled ? 'Disable wake phrase' : 'Enable wake phrase'),
     ];
@@ -807,6 +808,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void handleOption(String option) {
+    if (option == 'Reconnect / manage plugins') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+      return;
+    }
     if (option == 'Enable wake phrase' || option == 'Disable wake phrase') {
       unawaited(_toggleWakeWord());
       return;
