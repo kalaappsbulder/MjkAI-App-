@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
@@ -68,9 +67,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (user == null) throw StateError('Please sign in again.');
       final extension = picked.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
       final path = '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$extension';
-      final file = File(picked.path);
-      await Supabase.instance.client.storage.from('avatars').upload(
-        path, file,
+      final bytes = await picked.readAsBytes();
+      await Supabase.instance.client.storage.from('avatars').uploadBinary(
+        path, bytes,
         fileOptions: FileOptions(upsert: false, contentType: extension == 'png' ? 'image/png' : 'image/jpeg'),
       );
       await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'avatar_path': path}));
