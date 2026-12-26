@@ -108,7 +108,12 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out', style: TextStyle(color: Colors.redAccent)))],
     ));
     if (confirmed != true) return;
-    await Supabase.instance.client.auth.signOut(scope: SignOutScope.global);
+    try {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.global);
+    } catch (error) {
+      if (mounted) notice('Could not sign out all devices: $error');
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (route) => false);
   }
