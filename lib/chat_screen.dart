@@ -50,6 +50,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   List<Map<String, dynamic>> historyJobs = [];
   late final AnimationController glow;
   Timer? silenceTimer;
+  Timer? wakeRestartTimer;
+  bool wakeWordEnabled = false;
+  bool wakeListening = false;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
   final AudioRecorder bargeInRecorder = AudioRecorder();
@@ -74,12 +77,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
     unawaited(_loadResponseLanguage());
+    unawaited(_loadWakeWordPreference());
     _subscribeRealtime();
   }
 
   @override
   void dispose() {
     silenceTimer?.cancel();
+    wakeRestartTimer?.cancel();
     speech.stop();
     tts.stop();
     unawaited(_disposeBargeInRecorder());
@@ -91,6 +96,101 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final saved = Supabase.instance.client.auth.currentUser?.userMetadata?['response_language'];
     if (saved is String && (saved == 'English' || saved == 'Roman Urdu') && mounted) {
       setState(() => responseLanguage = saved);
+    }
+  }
+
+  Future<void> _loadWakeWordPreference() async {
+    final saved = Supabase.instance.client.auth.currentUser?.userMetadata?['voice_wake_enabled'];
+    if (saved == true && mounted) {
+      setState(() => wakeWordEnabled = true);
+      await _startWakeWordListener();
+    }
+  }
+
+  Future<void> _toggleWakeWord() async {
+    final next = !wakeWordEnabled;
+    setState(() => wakeWordEnabled = next);
+    wakeRestartTimer?.cancel();
+    try {
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'voice_wake_enabled': next}),
+      );
+    } catch (_) {
+      if (mounted) snack('Wake phrase preference could not be saved.');
+    }
+    if (next) {
+      await _startWakeWordListener();
+      if (mounted) snack('Hey MJKAI wake phrase enabled while the app is open.');
+    } else {
+      wakeListening = false;
+      await speech.stop();
+      if (mounted) snack('Wake phrase disabled.');
+    }
+  }
+
+  void _scheduleWakeRestart() {
+    if (!wakeWordEnabled || voiceConversationMode || !mounted) return;
+    wakeRestartTimer?.cancel();
+    wakeRestartTimer = Timer(const Duration(milliseconds: 650), _startWakeWordListener);
+  }
+
+  Future<void> _startWakeWordListener() async {
+    if (!wakeWordEnabled || voiceConversationMode || wakeListening || !mounted) return;
+    try {
+      if (!speechReady) {
+        speechReady = await speech.initialize(
+          onStatus: (status) {
+            if (status == 'done' || status == 'notListening') {
+              wakeListening = false;
+              _scheduleWakeRestart();
+            }
+          },
+          onError: (_) {
+            wakeListening = false;
+            _scheduleWakeRestart();
+          },
+        );
+      }
+      if (!speechReady || !wakeWordEnabled || voiceConversationMode || !mounted) return;
+      wakeListening = true;
+      await speech.listen(
+        localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
+        listenFor: const Duration(seconds: 50),
+        pauseFor: const Duration(seconds: 4),
+        partialResults: true,
+        onResult: (result) {
+          if (!mounted || !wakeWordEnabled || voiceConversationMode || !result.finalResult) return;
+          final recognized = result.recognizedWords.trim();
+          final normalized = recognized.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
+          final wakeMatch = normalized.contains('hey mjkai') ||
+              normalized.contains('hey mjk ai') ||
+              normalized.contains('hello mjkai') ||
+              normalized.contains('hey em jay kay eye');
+          if (!wakeMatch) {
+            wakeListening = false;
+            unawaited(speech.stop());
+            _scheduleWakeRestart();
+            return;
+          }
+          wakeListening = false;
+          voiceConversationMode = true;
+          speakNextReply = true;
+          unawaited(speech.stop());
+          final command = recognized.replaceFirst(
+            RegExp(r'^(hey|hello)\\s+(mjkai|mjk\\s+ai|em jay kay eye)[, ]*', caseSensitive: false),
+            '',
+          ).trim();
+          if (command.isNotEmpty) {
+            composer.text = command;
+            send();
+          } else {
+            startVoice();
+          }
+        },
+      );
+    } catch (_) {
+      wakeListening = false;
+      _scheduleWakeRestart();
     }
   }
 
@@ -300,6 +400,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> startVoice() async {
+    wakeRestartTimer?.cancel();
+    if (wakeListening) { wakeListening = false; await speech.stop(); }
     focus.unfocus();
     voiceConversationMode = true;
     speakNextReply = true;
@@ -445,6 +547,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
     if (!sendText) composer.clear();
     if (sendText && composer.text.trim().isNotEmpty) send();
+    if (wakeWordEnabled) unawaited(_startWakeWordListener());
   }
 
   Future<void> _copyMessage(int i) async {
@@ -674,6 +777,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       (Icons.share_outlined, 'Share conversation'),
       (Icons.download_outlined, 'Export conversation'),
       (Icons.delete_outline, 'Delete conversation'),
+      (Icons.hearing, wakeWordEnabled ? 'Disable wake phrase' : 'Enable wake phrase'),
     ];
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -687,6 +791,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void handleOption(String option) {
+    if (option == 'Enable wake phrase' || option == 'Disable wake phrase') {
+      unawaited(_toggleWakeWord());
+      return;
+    }
     if (option == 'Share conversation' || option == 'Export conversation') {
       final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\n\n');
       if (transcript.isNotEmpty) Share.share(transcript);
