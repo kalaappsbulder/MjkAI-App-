@@ -67,6 +67,63 @@ class MjkAiBackend {
     throw TimeoutException('MJKAI is still working. Check Tasks & Automation for the latest status.');
   }
 
+  Stream<String> sendChatMessageStream(
+    String prompt, {
+    List<Map<String, String>> history = const [],
+  }) async* {
+    final client = http.Client();
+    try {
+      final headers = await _headers();
+      headers['accept'] = 'text/event-stream';
+      final request = http.Request('POST', Uri.parse('$baseUrl/api/chat'))
+        ..headers.addAll(headers)
+        ..body = jsonEncode({'prompt': prompt, 'history': history});
+      final response = await client.send(request).timeout(const Duration(seconds: 300));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final body = await response.stream.bytesToString();
+        String message = 'MJKAI backend request failed (${response.statusCode})';
+        try {
+          final decoded = jsonDecode(body) as Map<String, dynamic>;
+          message = decoded['error']?.toString() ?? message;
+        } catch (_) {
+          if (body.isNotEmpty) message = body;
+        }
+        throw Exception(message);
+      }
+
+      String event = 'message';
+      final dataLines = <String>[];
+      await for (final line in response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(const Duration(seconds: 300))) {
+        if (line.isEmpty) {
+          if (dataLines.isNotEmpty) {
+            final data = dataLines.join('\\n');
+            if (event == 'delta') {
+              final decoded = jsonDecode(data) as Map<String, dynamic>;
+              final text = decoded['text'];
+              if (text is String && text.isNotEmpty) yield text;
+            } else if (event == 'error') {
+              final decoded = jsonDecode(data) as Map<String, dynamic>;
+              throw Exception(decoded['error'] ?? 'MjkAI streaming failed.');
+            }
+          }
+          event = 'message';
+          dataLines.clear();
+          continue;
+        }
+        if (line.startsWith('event:')) {
+          event = line.substring(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.add(line.substring(5).trimLeft());
+        }
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   Future<String> sendChatMessage(String prompt, {List<Map<String, String>> history = const []}) async {
     final result = await _request('POST', '/api/chat', body: {
       'prompt': prompt,
