@@ -397,9 +397,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   void newChat() {
     voiceConversationMode = false;
+    speakNextReply = false;
+    wakeListening = false;
+    wakeRestartTimer?.cancel();
     unawaited(tts.stop());
+    unawaited(_stopBargeInMonitor());
+    unawaited(speech.stop());
     setState(() { messages.clear(); composer.clear(); editing = false; editingIndex = null; listening = false; });
-    silenceTimer?.cancel(); focus.unfocus();
+    silenceTimer?.cancel();
+    focus.unfocus();
+    if (wakeWordEnabled) _scheduleWakeRestart();
   }
 
   Future<void> startVoice() async {
@@ -418,6 +425,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             if ((status == 'done' || status == 'notListening') && listening) {
               setState(() => listening = false);
             }
+            if (wakeWordEnabled && !voiceConversationMode) _scheduleWakeRestart();
           },
           onError: (error) {
             if (mounted) {
