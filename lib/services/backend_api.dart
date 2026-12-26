@@ -55,7 +55,6 @@ class MjkAiBackend {
     return (result['job'] as Map).cast<String, dynamic>();
   }
 
-
   Future<Map<String, dynamic>> waitForJob(String id, {Duration timeout = const Duration(minutes: 12), void Function(Map<String, dynamic>)? onUpdate}) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
@@ -71,6 +70,36 @@ class MjkAiBackend {
     throw TimeoutException('MJKAI is still working. Check Tasks & Automation for the latest status.');
   }
 
+  Stream<String> sendChatMessageStream(
+    String prompt, {
+    List<Map<String, String>> history = const [],
+  }) async* {
+    final client = http.Client();
+    try {
+      final headers = await _headers();
+      headers['accept'] = 'text/event-stream';
+      final request = http.Request('POST', Uri.parse('$baseUrl/api/chat'))
+        ..headers.addAll(headers)
+        ..body = jsonEncode({'prompt': prompt, 'history': history});
+      final response = await client.send(request).timeout(const Duration(seconds: 300));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final body = await response.stream.bytesToString();
+        String message = 'MJKAI backend request failed (${response.statusCode})';
+        try {
+          final decoded = jsonDecode(body) as Map<String, dynamic>;
+          message = decoded['error']?.toString() ?? message;
+        } catch (_) {
+          if (body.isNotEmpty) message = body;
+        }
+        throw Exception(message);
+      }
+
+      yield* parseMjkAiChatSse(response.stream);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<String> sendChatMessage(String prompt, {List<Map<String, String>> history = const []}) async {
     final result = await _request('POST', '/api/chat', timeout: const Duration(seconds: 150), body: {
       'prompt': prompt,
@@ -82,7 +111,6 @@ class MjkAiBackend {
     }
     return reply.trim();
   }
-
 
 
   Future<List<Map<String, dynamic>>> getIntegrationApps({String query = '', String category = 'All'}) async {
@@ -114,5 +142,55 @@ class MjkAiBackend {
   Future<List<Map<String, dynamic>>> getNotifications() async {
     final result = await _request('GET', '/api/notifications');
     return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+}
+
+/// Decodes the server-sent events used by /api/chat.
+/// A successful stream must finish with a "done" event; truncated streams fail.
+Stream<String> parseMjkAiChatSse(Stream<List<int>> bytes) async* {
+  var event = 'message';
+  final dataLines = <String>[];
+  var sawDone = false;
+
+  String? consumeFrame() {
+    if (dataLines.isEmpty) return null;
+    final data = dataLines.join('\n');
+    switch (event) {
+      case 'delta':
+        final decoded = jsonDecode(data) as Map<String, dynamic>;
+        final text = decoded['text'];
+        return text is String && text.isNotEmpty ? text : null;
+      case 'error':
+        final decoded = jsonDecode(data) as Map<String, dynamic>;
+        throw Exception(decoded['error'] ?? 'MjkAI streaming failed.');
+      case 'done':
+        sawDone = true;
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  await for (final line in bytes
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())) {
+    if (line.isEmpty) {
+      final text = consumeFrame();
+      if (text != null) yield text;
+      event = 'message';
+      dataLines.clear();
+    } else if (line.startsWith(':')) {
+      continue;
+    } else if (line.startsWith('event:')) {
+      event = line.substring(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.add(line.substring(5).trimLeft());
+    }
+  }
+
+  final finalText = consumeFrame();
+  if (finalText != null) yield finalText;
+  if (!sawDone) {
+    throw StateError('MjkAI chat stream ended before the completion event.');
   }
 }
