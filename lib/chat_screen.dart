@@ -1041,12 +1041,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   decoration: const InputDecoration(hintText: 'Message...', hintStyle: TextStyle(color: Color(0xFF9A95A7)),
                     border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
                   onSubmitted: (_) { if (hasText) send(); })),
-            if (!voiceConversationMode)
-              IconButton(
-                tooltip: speechLocaleName == null ? 'Choose speech language' : 'Speech language: $speechLocaleName',
-                onPressed: _chooseSpeechLocale,
-                icon: const Icon(Icons.language_rounded, color: Color(0xFFBBA5F2), size: 21),
-              ),
             Container(width: 46, height: 46, decoration: BoxDecoration(shape: BoxShape.circle,
               color: voiceConversationMode ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
               border: Border.all(color: voiceConversationMode ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
