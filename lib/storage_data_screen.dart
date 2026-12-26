@@ -1,20 +1,144 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-const _bg=Color(0xFF05070D),_cyan=Color(0xFF00D9FF),_muted=Color(0xFF9B96A8);
-class StorageDataScreen extends StatefulWidget{const StorageDataScreen({super.key});@override State<StorageDataScreen> createState()=>_StorageDataScreenState();}
-class _StorageDataScreenState extends State<StorageDataScreen>{
- bool autoClean=true,wifiOnly=true;
- void note(String s)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s),backgroundColor:const Color(0xFF29223D)));
- @override Widget build(BuildContext context)=>Scaffold(backgroundColor:_bg,appBar:AppBar(backgroundColor:_bg,elevation:0,leading:IconButton(onPressed:()=>Navigator.maybePop(context),icon:const Icon(Icons.arrow_back,color:Colors.white)),title:const Text('Storage & Data',style:TextStyle(color:Colors.white))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
- const Text('Storage Overview',style:TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:5),const Text('Manage local files, downloaded models and app data.',style:TextStyle(color:_muted,fontSize:12)),const SizedBox(height:18),
- panel(Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Row(children:[Icon(Icons.storage,color:_cyan),SizedBox(width:9),Text('Device Storage',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),Spacer(),Text('Not connected',style:TextStyle(color:_muted,fontSize:10))]),const SizedBox(height:14),const Text('Storage details unavailable',style:TextStyle(color:Colors.white,fontSize:18)),const SizedBox(height:5),const Text('Connect device storage access to view real usage.',style:TextStyle(color:_muted,fontSize:11)),const SizedBox(height:14),ClipRRect(borderRadius:BorderRadius.circular(8),child:const LinearProgressIndicator(value:0,minHeight:9,backgroundColor:Color(0xFF293044),color:_cyan)),const SizedBox(height:8),const Text('No storage usage has been read from this device.',style:TextStyle(color:_muted,fontSize:10))])),
- const SizedBox(height:20),heading('STORAGE CATEGORIES'),panel(Column(children:[item(Icons.psychology_outlined,'AI Models','Downloaded local model files',()=>note('Model storage integration pending.')),item(Icons.attach_file,'Chat Attachments','Images, documents and audio',()=>note('Attachment storage integration pending.')),item(Icons.layers_outlined,'Cached Data','Temporary app files',clear),item(Icons.download_outlined,'Downloads','Downloaded files and updates',()=>note('Download manager integration pending.'))])),
- const SizedBox(height:20),heading('DATA MANAGEMENT'),panel(Column(children:[toggle('Auto-clean temporary files','Remove eligible temporary data',autoClean,(v)=>setState(()=>autoClean=v)),const Divider(color:Color(0xFF302A40)),toggle('Download over Wi-Fi only','Avoid mobile data usage',wifiOnly,(v)=>setState(()=>wifiOnly=v))])),
- const SizedBox(height:20),heading('ACCOUNT DATA'),panel(Column(children:[item(Icons.backup_outlined,'Back Up Data','Prepare a copy of your MJKAI data',()=>note('Account backup integration pending.')),item(Icons.ios_share,'Export Data','Export conversations and preferences',()=>note('Data export integration pending.')),item(Icons.delete_outline,'Clear App Cache','Review temporary data before clearing',clear)])),
- const SizedBox(height:22),const Center(child:Text('MJKAI • YOUR PERSONAL AI',style:TextStyle(color:Color(0xFF6F687D),fontSize:10,letterSpacing:1.2)))
- ])));
- Widget panel(Widget w)=>Container(padding:const EdgeInsets.all(15),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF171522),Color(0xFF0C0C13),Color(0xFF11101A)]),borderRadius:BorderRadius.circular(19),border:Border.all(color:const Color(0xFF33294A)),boxShadow:const[BoxShadow(color:Color(0x553D2B67),blurRadius:15,offset:Offset(0,6))]),child:w);
- Widget heading(String s)=>Padding(padding:const EdgeInsets.only(left:4,bottom:9),child:Text(s,style:const TextStyle(color:Color(0xFFB9A4E9),fontSize:11,fontWeight:FontWeight.bold,letterSpacing:1.1)));
- Widget item(IconData i,String t,String sub,VoidCallback f)=>ListTile(contentPadding:EdgeInsets.zero,leading:Icon(i,color:_cyan),title:Text(t,style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w600)),subtitle:Text(sub,style:const TextStyle(color:_muted,fontSize:10)),trailing:const Icon(Icons.chevron_right,color:_muted),onTap:f);
- Widget toggle(String t,String sub,bool v,ValueChanged<bool> f)=>Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(t,style:const TextStyle(color:Colors.white,fontSize:12)),Text(sub,style:const TextStyle(color:_muted,fontSize:10))])),Switch.adaptive(value:v,activeColor:_cyan,onChanged:f)]);
- Future<void> clear()async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(backgroundColor:const Color(0xFF171522),title:const Text('Clear temporary data?',style:TextStyle(color:Colors.white)),content:const Text('This demo does not yet read or delete device files.',style:TextStyle(color:_muted)),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('OK'))]));if(ok==true&&mounted)note('No files were changed. Storage integration is pending.');}
+import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'ai_models_screen.dart';
+
+const _bg = Color(0xFF05070D);
+const _cyan = Color(0xFF00D9FF);
+const _muted = Color(0xFF9B96A8);
+
+class StorageDataScreen extends StatefulWidget {
+  const StorageDataScreen({super.key});
+  @override
+  State<StorageDataScreen> createState() => _StorageDataScreenState();
+}
+
+class _StorageDataScreenState extends State<StorageDataScreen> {
+  bool _exporting = false;
+
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: const Color(0xFF29223D),
+    ));
+  }
+
+  Future<void> _exportAccountData() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) {
+      setState(() => _exporting = false);
+      _notice('Please sign in again.');
+      return;
+    }
+    try {
+      final jobs = await client.from('jobs').select().eq('user_id', user.id);
+      final projects = await client.from('projects').select().eq('user_id', user.id);
+      final memories = await client.from('memories').select().eq('user_id', user.id);
+      final ids = jobs.map((row) => row['id']).whereType<String>().toList();
+      final messages = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('messages').select().inFilter('job_id', ids);
+      final notifications = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('notifications').select().inFilter('job_id', ids);
+      final requests = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('secrets_requests').select().inFilter('job_id', ids);
+      final data = {
+        'exported_at': DateTime.now().toUtc().toIso8601String(),
+        'account': {'id': user.id, 'email': user.email, 'metadata': user.userMetadata},
+        'jobs': jobs,
+        'messages': messages,
+        'notifications': notifications,
+        'secrets_requests': requests,
+        'projects': projects,
+        'memories': memories,
+      };
+      await Share.share(const JsonEncoder.withIndent('  ').convert(data), subject: 'MjkAI account data export');
+      if (mounted) _notice('Account data export prepared.');
+    } catch (error) {
+      _notice('Account export failed: $error');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _bg,
+    appBar: AppBar(
+      backgroundColor: _bg,
+      elevation: 0,
+      leading: IconButton(
+        onPressed: () => Navigator.maybePop(context),
+        icon: const Icon(Icons.arrow_back, color: Colors.white),
+      ),
+      title: const Text('Storage & Data', style: TextStyle(color: Colors.white)),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text('Storage & Data', style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text('Manage your MjkAI account data and local AI models.',
+            style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF101018),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF33294A)),
+            ),
+            child: const Row(children: [
+              Icon(Icons.cloud_done_outlined, color: _cyan, size: 28),
+              SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Account data', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                SizedBox(height: 4),
+                Text('Your jobs, saved messages, projects and memories are stored in your MjkAI account.',
+                  style: TextStyle(color: _muted, fontSize: 11, height: 1.4)),
+              ])),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          _action(
+            Icons.psychology_outlined,
+            'Manage AI Models',
+            'View available and local AI models',
+            () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen())),
+          ),
+          const SizedBox(height: 10),
+          _action(
+            Icons.ios_share,
+            'Export Account Data',
+            'Share a JSON copy of your saved account data',
+            _exporting ? null : _exportAccountData,
+            busy: _exporting,
+          ),
+          const SizedBox(height: 18),
+          const Text('Device storage usage and local cache cleanup are not exposed by the current cross-platform storage layer, so this screen does not show guessed storage totals or offer a fake clear-cache action.',
+            style: TextStyle(color: _muted, fontSize: 11, height: 1.5)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _action(IconData icon, String title, String subtitle, VoidCallback? onTap, {bool busy = false}) =>
+      Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF101018),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF33294A)),
+        ),
+        child: ListTile(
+          onTap: onTap,
+          leading: Icon(icon, color: _cyan),
+          title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+          subtitle: Text(subtitle, style: const TextStyle(color: _muted, fontSize: 10)),
+          trailing: busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _cyan))
+              : const Icon(Icons.chevron_right, color: _muted),
+        ),
+      );
 }
