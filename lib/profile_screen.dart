@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'welcome_screen.dart';
 import 'mjkai_logo.dart';
@@ -19,6 +21,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _voice = 'Nova';
   String _textStyle = 'Balanced';
   bool _savingProfile = false;
+  bool _savingAvatar = false;
+  String? _avatarUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAvatar();
+  }
+
+  Future<void> _loadAvatar() async {
+    final path = Supabase.instance.client.auth.currentUser?.userMetadata?['avatar_path'];
+    if (path is! String || path.isEmpty) return;
+    try {
+      final url = await Supabase.instance.client.storage.from('avatars').createSignedUrl(path, 60 * 60 * 24 * 30);
+      if (mounted) setState(() => _avatarUrl = url);
+    } catch (_) {
+      if (mounted) _notice('Profile photo could not be loaded.');
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    if (_savingAvatar) return;
+    final picker = ImagePicker();
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: const Color(0xFF111321),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_library, color: _profileCyan), title: const Text('Choose from gallery', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
+        ListTile(leading: const Icon(Icons.camera_alt, color: _profileCyan), title: const Text('Take a photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, ImageSource.camera)),
+        if (_avatarUrl != null) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Remove profile photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, null)),
+      ])),
+    );
+    if (!mounted) return;
+    if (source == null) {
+      if (_avatarUrl != null) await _removeAvatar();
+      return;
+    }
+    final picked = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 1200, maxHeight: 1200);
+    if (picked == null || !mounted) return;
+    setState(() => _savingAvatar = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw StateError('Please sign in again.');
+      final extension = picked.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final path = '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$extension';
+      final file = File(picked.path);
+      await Supabase.instance.client.storage.from('avatars').upload(
+        path, file,
+        fileOptions: FileOptions(upsert: false, contentType: extension == 'png' ? 'image/png' : 'image/jpeg'),
+      );
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'avatar_path': path}));
+      final url = await Supabase.instance.client.storage.from('avatars').createSignedUrl(path, 60 * 60 * 24 * 30);
+      if (mounted) { setState(() => _avatarUrl = url); _notice('Profile photo updated.'); }
+    } catch (error) {
+      if (mounted) _notice('Profile photo upload failed: $error');
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final path = user?.userMetadata?['avatar_path'];
+    if (user == null || path is! String || path.isEmpty) return;
+    setState(() => _savingAvatar = true);
+    try {
+      await Supabase.instance.client.storage.from('avatars').remove([path]);
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'avatar_path': null}));
+      if (mounted) { setState(() => _avatarUrl = null); _notice('Profile photo removed.'); }
+    } catch (error) {
+      if (mounted) _notice('Could not remove profile photo: $error');
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
+  }
 
   Future<void> _editProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
@@ -82,9 +159,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       actions: [IconButton(tooltip: 'Profile settings', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())), icon: const Icon(Icons.more_horiz_rounded))],
     ),
     body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
-      GestureDetector(
-        onTap: _editProfile,
-        child: Container(height: 154, padding: const EdgeInsets.all(18),
+      Container(height: 154, padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(23),
             gradient: const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight,
               colors: [Color(0xFF02070D), Color(0xFF080B18), Color(0xFF10051D)]),
@@ -97,17 +172,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Positioned(right: 0, top: 0, child: Icon(Icons.edit_outlined, color: Colors.white.withValues(alpha: .55), size: 16)),
           ]),
         ),
-      ),
       Transform.translate(offset: const Offset(0, -30), child: Container(
         padding: const EdgeInsets.fromLTRB(15, 8, 15, 16),
         decoration: BoxDecoration(color: const Color(0xFF0D0E18), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
           border: Border.all(color: const Color(0xFF292B43))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Container(width: 82, height: 82, decoration: BoxDecoration(shape: BoxShape.circle,
-            gradient: const LinearGradient(colors: [_profileCyan, _profileViolet]),
-            border: Border.all(color: _profileBg, width: 4)),
-            child: const CircleAvatar(backgroundColor: Color(0xFF17213A),
-              child: Icon(Icons.person_rounded, color: Colors.white, size: 42))),
+          GestureDetector(
+            onTap: _changeAvatar,
+            child: Stack(children: [
+              Container(width: 82, height: 82, decoration: BoxDecoration(shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [_profileCyan, _profileViolet]),
+                border: Border.all(color: _profileBg, width: 4)),
+                child: CircleAvatar(backgroundColor: const Color(0xFF17213A),
+                  backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
+                  child: _avatarUrl == null ? const Icon(Icons.person_rounded, color: Colors.white, size: 42) : null)),
+              Positioned(right: 0, bottom: 0, child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: _profileCyan, shape: BoxShape.circle), child: Icon(_savingAvatar ? Icons.hourglass_top : Icons.camera_alt, color: Colors.black, size: 13))),
+            ]),
+          ),
           const SizedBox(width: 13),
           Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
