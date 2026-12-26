@@ -491,10 +491,25 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             if (voiceConversationMode && voiceListenArmed && !voiceInputSubmitting) _scheduleVoiceListenRestart();
           },
           onError: (error) {
-            if (mounted) {
-              setState(() => listening = false);
-              snack('Microphone error: ${error.errorMsg}');
+            if (!mounted) return;
+            setState(() => listening = false);
+            final code = error.errorMsg.toLowerCase();
+            final isSilenceTimeout = code.contains('speech_timeout') ||
+                code.contains('no_match') || code.contains('no speech');
+            if (voiceConversationMode && isSilenceTimeout) {
+              // Android SpeechRecognizer reports error_speech_timeout when
+              // the user pauses or says nothing. Keep voice chat armed.
+              voiceListenArmed = true;
+              _scheduleVoiceListenRestart();
+              return;
             }
+            if (voiceConversationMode && (code.contains('client') || code.contains('busy'))) {
+              _scheduleVoiceListenRestart();
+              return;
+            }
+            snack(isSilenceTimeout
+                ? 'Awaaz sunai nahi di. Dobara boliye.'
+                : 'Microphone error: ${error.errorMsg}');
           },
         );
       }
