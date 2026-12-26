@@ -53,6 +53,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Timer? wakeRestartTimer;
   bool wakeWordEnabled = false;
   bool wakeListening = false;
+  bool voiceListenArmed = false;
+  bool voiceInputSubmitting = false;
+  Timer? voiceListenRestartTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
   final AudioRecorder bargeInRecorder = AudioRecorder();
@@ -85,6 +88,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   void dispose() {
     silenceTimer?.cancel();
     wakeRestartTimer?.cancel();
+    voiceListenRestartTimer?.cancel();
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
     speech.stop();
     tts.stop();
     unawaited(_disposeBargeInRecorder());
@@ -128,6 +134,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     }
   }
 
+  void _scheduleVoiceListenRestart() {
+    if (!voiceConversationMode || voiceInputSubmitting || !mounted) return;
+    voiceListenArmed = false;
+    voiceListenRestartTimer?.cancel();
+    voiceListenRestartTimer = Timer(const Duration(milliseconds: 350), () {
+      if (voiceConversationMode && !voiceInputSubmitting && mounted) {
+        unawaited(_listenForBargeIn());
+      }
+    });
+  }
+
   void _scheduleWakeRestart() {
     if (!wakeWordEnabled || voiceConversationMode || !mounted) return;
     wakeRestartTimer?.cancel();
@@ -143,6 +160,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             if (status == 'done' || status == 'notListening') {
               wakeListening = false;
               _scheduleWakeRestart();
+              if (voiceConversationMode && voiceListenArmed && !voiceInputSubmitting) _scheduleVoiceListenRestart();
             }
           },
           onError: (_) {
@@ -410,6 +428,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   void newChat() {
     voiceConversationMode = false;
     speakNextReply = false;
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
+    voiceListenRestartTimer?.cancel();
     wakeListening = false;
     wakeRestartTimer?.cancel();
     unawaited(tts.stop());
@@ -423,6 +444,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   Future<void> startVoice() async {
     wakeRestartTimer?.cancel();
+    voiceListenRestartTimer?.cancel();
+    voiceInputSubmitting = false;
+    voiceListenArmed = false;
     if (wakeListening) { wakeListening = false; await speech.stop(); }
     focus.unfocus();
     voiceConversationMode = true;
@@ -453,6 +477,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         return;
       }
       final systemLocale = await speech.systemLocale();
+      voiceInputSubmitting = false;
+      voiceListenArmed = true;
       setState(() => listening = true);
       await speech.listen(
         localeId: speechLocaleId ?? systemLocale?.localeId,
@@ -463,6 +489,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           if (!mounted) return;
           composer.text = result.recognizedWords;
           if (result.finalResult && composer.text.trim().isNotEmpty) {
+            voiceListenArmed = false;
+            voiceInputSubmitting = true;
             speech.stop();
             setState(() => listening = false);
             send();
@@ -470,6 +498,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         },
       );
     } catch (e) {
+      voiceListenArmed = false;
       speakNextReply = false;
       if (mounted) {
         setState(() => listening = false);
@@ -561,6 +590,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Future<void> stopVoice({bool sendText = false}) async {
     voiceConversationMode = false;
     speakNextReply = false;
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
+    voiceListenRestartTimer?.cancel();
     silenceTimer?.cancel();
     await tts.stop();
     await _stopBargeInMonitor();
@@ -600,8 +632,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   /// interrupts playback and becomes the next message.
   Future<void> _listenForBargeIn() async {
     try {
+      voiceListenArmed = false;
       await speech.stop();
       if (!voiceConversationMode || !mounted) return;
+      voiceInputSubmitting = false;
+      voiceListenArmed = true;
       await speech.listen(
         localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
         listenFor: const Duration(seconds: 55),
@@ -616,6 +651,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           composer.text = words;
           unawaited(tts.stop());
           if (result.finalResult) {
+            voiceListenArmed = false;
+            voiceInputSubmitting = true;
             unawaited(speech.stop());
             setState(() => listening = false);
             send();
@@ -624,6 +661,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       );
       if (mounted && voiceConversationMode) setState(() => listening = true);
     } catch (_) {
+      voiceListenArmed = false;
       if (mounted) setState(() => listening = false);
     }
   }
