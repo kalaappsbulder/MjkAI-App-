@@ -34,7 +34,7 @@ jobs:
           from pathlib import Path
           import re, base64
           source = Path('lib/mjkai_logo.dart').read_text()
-          match = re.search(r"_mjkAiLogoBase64\\s*=\\s*'([^']+)'", source)
+          match = re.search(r"_mjkAiLogoBase64\s*=\s*'([^']+)'", source)
           if not match:
               raise SystemExit('Original MjkAI logo was not found')
           Path('assets/mjkai_logo.jpg').write_bytes(base64.b64decode(match.group(1)))
@@ -74,7 +74,7 @@ jobs:
           kotlin = activity.read_text()
           kotlin = kotlin.replace('import io.flutter.embedding.android.FlutterActivity',
                                   'import io.flutter.embedding.android.FlutterFragmentActivity')
-          kotlin = re.sub(r':\\s*FlutterActivity\\s*\\(', ': FlutterFragmentActivity(', kotlin)
+          kotlin = re.sub(r':\s*FlutterActivity\s*\\(', ': FlutterFragmentActivity(', kotlin)
           if 'FlutterFragmentActivity' not in kotlin:
               raise SystemExit('Could not configure FlutterFragmentActivity for local_auth')
           activity.write_text(kotlin)
