@@ -23,7 +23,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   String _language = 'English';
-  String _voice = 'Nova';
+  String _voice = 'MJKAI Natural';
   String _textStyle = 'Balanced';
   bool _savingProfile = false;
   bool _savingAvatar = false;
@@ -291,7 +291,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: () => _choose('Assistant Language', _language, ['Roman Urdu', 'English'], (v) { setState(() => _language = v); unawaited(_savePreference('assistant_language', v)); })),
         _ProfileRow(icon: Icons.graphic_eq_rounded, title: 'Assistant Voice', subtitle: 'Choose voice and speaking style', tint: _profileViolet,
           trailing: _ValueLabel(value: _voice),
-          onTap: () => _choose('Assistant Voice', _voice, ['Nova', 'Alloy', 'Echo', 'Shimmer'], (v) { setState(() => _voice = v); unawaited(_savePreference('assistant_voice', v)); })),
+          onTap: () => _choose('Assistant Voice', _voice, ['MJKAI Natural', 'Calm', 'Energetic'], (v) { setState(() => _voice = v); unawaited(_savePreference('assistant_voice', v)); })),
         _ProfileRow(icon: Icons.text_fields_rounded, title: 'Text & Response Style', subtitle: 'Text size and response length', tint: _profileCyan,
           trailing: _ValueLabel(value: _textStyle),
           onTap: () => _choose('Response Style', _textStyle, ['Concise', 'Balanced', 'Detailed'], (v) { setState(() => _textStyle = v); unawaited(_savePreference('response_style', v)); })),
