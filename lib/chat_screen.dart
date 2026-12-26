@@ -516,8 +516,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       await speech.listen(
         localeId: speechLocaleId ?? systemLocale?.localeId,
         listenFor: const Duration(seconds: 55),
-        pauseFor: const Duration(seconds: 1),
+        pauseFor: const Duration(seconds: 4),
         partialResults: true,
+        cancelOnError: false,
+        listenMode: stt.ListenMode.dictation,
         onResult: (result) {
           if (!mounted) return;
           composer.text = result.recognizedWords;
