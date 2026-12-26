@@ -366,7 +366,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final languageInstruction = responseLanguage == 'English'
         ? 'Reply in English unless the user explicitly asks to change language.'
         : 'Reply only in Roman Urdu (Urdu written using Latin letters), even if the user speaks Hindi, Urdu, or another language. Keep using Roman Urdu until the user explicitly says: English mein baat karo. Do not reply in Devanagari or Urdu script.';
-    final instructedPrompt = '$languageInstruction\\n\\nUser: $prompt';
+    final responseStyle = Supabase.instance.client.auth.currentUser?.userMetadata?['response_style'] as String? ?? 'Balanced';
+    final styleInstruction = switch (responseStyle) {
+      'Concise' => 'Keep the answer concise and focused.',
+      'Detailed' => 'Give a detailed, well-structured answer with useful steps.',
+      _ => 'Use a balanced amount of detail.',
+    };
+    final instructedPrompt = '$languageInstruction $styleInstruction\\n\\nUser: $prompt';
     final history = messages
         .where((m) => m.text.isNotEmpty && m.text != 'Thinking…')
         .toList()
