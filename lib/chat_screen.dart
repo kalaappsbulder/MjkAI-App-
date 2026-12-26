@@ -735,8 +735,19 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     try {
       await tts.stop();
       await tts.setVolume(1.0);
-      await tts.setSpeechRate(0.46);
-      await tts.setPitch(1.0);
+      final voiceStyle = Supabase.instance.client.auth.currentUser?.userMetadata?['assistant_voice'] as String? ?? 'MJKAI Natural';
+      final speechRate = switch (voiceStyle) {
+        'Calm' => 0.40,
+        'Energetic' => 0.52,
+        _ => 0.46,
+      };
+      final speechPitch = switch (voiceStyle) {
+        'Calm' => 0.92,
+        'Energetic' => 1.08,
+        _ => 1.0,
+      };
+      await tts.setSpeechRate(speechRate);
+      await tts.setPitch(speechPitch);
       final locale = _voiceLocaleFor(text);
       var activeLocale = locale;
       try {
