@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'welcome_screen.dart';
 import 'mjkai_logo.dart';
@@ -95,6 +96,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) _notice('Could not remove profile photo: $error');
     } finally {
       if (mounted) setState(() => _savingAvatar = false);
+    }
+  }
+
+  Future<void> _checkBiometrics() async {
+    try {
+      final auth = LocalAuthentication();
+      final supported = await auth.isDeviceSupported();
+      final biometrics = await auth.getAvailableBiometrics();
+      if (!mounted) return;
+      final methods = biometrics.map((item) => item.name).join(', ');
+      _notice(supported
+          ? (methods.isEmpty ? 'Device screen-lock authentication is available.' : 'Available on this device: $methods')
+          : 'Set up fingerprint, face unlock, or a secure screen lock in Android settings.');
+    } catch (_) {
+      if (mounted) _notice('Could not check device biometric support.');
     }
   }
 
@@ -204,11 +220,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       )),
       const SizedBox(height: 17),
       _ProfileGroup(title: 'IDENTITY & SECURITY', children: [
-        _ProfileRow(icon: Icons.face_retouching_natural, title: 'Face Verification', subtitle: 'Verify your identity securely', tint: _profileCyan,
-          trailing: const _SmallStatus(label: 'SET UP', color: _profileViolet),
-          onTap: () => _notice('Face verification requires camera capture, liveness checks and secure backend verification.')),
-        _ProfileRow(icon: Icons.fingerprint_rounded, title: 'Biometric Security', subtitle: 'Fingerprint and device authentication', tint: _profileViolet,
-          onTap: () => _notice('Biometric authentication will be connected to device security.')),
+        _ProfileRow(icon: Icons.fingerprint_rounded, title: 'Fingerprint & Face Unlock', subtitle: 'Use the biometrics supported by this device', tint: _profileCyan,
+          onTap: _checkBiometrics),
         _ProfileRow(icon: Icons.admin_panel_settings_outlined, title: 'Login & Privacy', subtitle: 'Password, sessions and privacy controls', tint: _profileCyan,
           onTap: () => _notice('Account security controls will be connected.')),
       ]),
