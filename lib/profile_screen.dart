@@ -246,7 +246,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Positioned(left: -12, top: 0, bottom: 0, child: Icon(Icons.hub_rounded, size: 142, color: _profileCyan.withValues(alpha: .16))),
             Positioned(right: -12, top: 0, bottom: 0, child: Icon(Icons.memory_rounded, size: 120, color: _profileViolet.withValues(alpha: .12))),
             const Align(alignment: Alignment.center, child: MjkAiLogo(size: 126, borderRadius: 16)),
-            Positioned(right: 0, top: 0, child: Icon(Icons.edit_outlined, color: Colors.white.withValues(alpha: .55), size: 16)),
           ]),
         ),
       Transform.translate(offset: const Offset(0, -30), child: Container(
