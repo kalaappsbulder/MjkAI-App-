@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -7,6 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/backend_api.dart';
 import 'live_camera_screen.dart';
@@ -38,7 +40,7 @@ class _ChatMessage {
   final DateTime time;
 }
 
-class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin {
+class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final composer = TextEditingController();
   final focus = FocusNode();
   final scroll = ScrollController();
@@ -48,33 +50,200 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   List<Map<String, dynamic>> historyJobs = [];
   late final AnimationController glow;
   Timer? silenceTimer;
+  Timer? wakeRestartTimer;
+  bool wakeWordEnabled = false;
+  bool wakeListening = false;
+  bool _appInForeground = true;
+  bool voiceListenArmed = false;
+  bool voiceInputSubmitting = false;
+  Timer? voiceListenRestartTimer;
   final stt.SpeechToText speech = stt.SpeechToText();
   final FlutterTts tts = FlutterTts();
+  final AudioRecorder bargeInRecorder = AudioRecorder();
+  StreamSubscription<Uint8List>? bargeInPcmSubscription;
+  StreamSubscription<Amplitude>? bargeInAmplitudeSubscription;
+  int _bargeInVoiceFrames = 0;
+  bool _bargeInTriggered = false;
   RealtimeChannel? realtimeChannel;
   bool speechReady = false;
   String? speechLocaleId;
   String? speechLocaleName;
   bool speakNextReply = false;
   bool voiceConversationMode = false;
+  String responseLanguage = 'Roman Urdu';
   bool listening = false, editing = false, drawerOpen = false;
   int? editingIndex;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     glow = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     composer.addListener(() { if (mounted) setState(() {}); });
     unawaited(_loadHistory());
+    unawaited(_loadResponseLanguage());
+    unawaited(_loadWakeWordPreference());
     _subscribeRealtime();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _appInForeground = true;
+      if (wakeWordEnabled && !voiceConversationMode) unawaited(_startWakeWordListener());
+      return;
+    }
+    _appInForeground = false;
+    wakeRestartTimer?.cancel();
+    if (wakeListening) {
+      wakeListening = false;
+      unawaited(speech.stop());
+    }
+    if (voiceConversationMode) unawaited(stopVoice());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     silenceTimer?.cancel();
+    wakeRestartTimer?.cancel();
+    voiceListenRestartTimer?.cancel();
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
     speech.stop();
     tts.stop();
+    unawaited(_disposeBargeInRecorder());
     if (realtimeChannel != null) { unawaited(Supabase.instance.client.removeChannel(realtimeChannel!)); }
     glow.dispose(); composer.dispose(); historySearch.dispose(); historySearchFocus.dispose(); focus.dispose(); scroll.dispose(); super.dispose();
+  }
+
+  Future<void> _loadResponseLanguage() async {
+    final saved = Supabase.instance.client.auth.currentUser?.userMetadata?['response_language'];
+    if (saved is String && (saved == 'English' || saved == 'Roman Urdu') && mounted) {
+      setState(() => responseLanguage = saved);
+    }
+  }
+
+  Future<void> _loadWakeWordPreference() async {
+    final saved = Supabase.instance.client.auth.currentUser?.userMetadata?['voice_wake_enabled'];
+    if (saved == true && mounted) {
+      setState(() => wakeWordEnabled = true);
+      await _startWakeWordListener();
+    }
+  }
+
+  Future<void> _toggleWakeWord() async {
+    final next = !wakeWordEnabled;
+    setState(() => wakeWordEnabled = next);
+    wakeRestartTimer?.cancel();
+    try {
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'voice_wake_enabled': next}),
+      );
+    } catch (_) {
+      if (mounted) snack('Wake phrase preference could not be saved.');
+    }
+    if (next) {
+      await _startWakeWordListener();
+      if (mounted) snack('Hey MJKAI wake phrase enabled while the app is open.');
+    } else {
+      wakeListening = false;
+      await speech.stop();
+      if (mounted) snack('Wake phrase disabled.');
+    }
+  }
+
+  void _scheduleVoiceListenRestart() {
+    if (!voiceConversationMode || voiceInputSubmitting || !mounted) return;
+    voiceListenArmed = false;
+    voiceListenRestartTimer?.cancel();
+    voiceListenRestartTimer = Timer(const Duration(milliseconds: 350), () {
+      if (voiceConversationMode && !voiceInputSubmitting && mounted) {
+        unawaited(_listenForBargeIn());
+      }
+    });
+  }
+
+  void _scheduleWakeRestart() {
+    if (!wakeWordEnabled || voiceConversationMode || !mounted) return;
+    wakeRestartTimer?.cancel();
+    wakeRestartTimer = Timer(const Duration(milliseconds: 650), _startWakeWordListener);
+  }
+
+  Future<void> _startWakeWordListener() async {
+    if (!wakeWordEnabled || voiceConversationMode || wakeListening || !_appInForeground || !mounted) return;
+    try {
+      if (!speechReady) {
+        speechReady = await speech.initialize(
+          onStatus: (status) {
+            if (status == 'done' || status == 'notListening') {
+              wakeListening = false;
+              _scheduleWakeRestart();
+              if (voiceConversationMode && voiceListenArmed && !voiceInputSubmitting) _scheduleVoiceListenRestart();
+            }
+          },
+          onError: (_) {
+            wakeListening = false;
+            _scheduleWakeRestart();
+          },
+        );
+      }
+      if (!speechReady) {
+        wakeListening = false;
+        if (mounted) {
+          setState(() => wakeWordEnabled = false);
+          unawaited(Supabase.instance.client.auth.updateUser(UserAttributes(data: {'voice_wake_enabled': false})));
+          snack('Speech recognition is unavailable; wake phrase was turned off.');
+        }
+        return;
+      }
+      if (!wakeWordEnabled || voiceConversationMode || !mounted) return;
+      wakeListening = true;
+      await speech.listen(
+        localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
+        listenFor: const Duration(seconds: 50),
+        pauseFor: const Duration(seconds: 4),
+        partialResults: true,
+        onResult: (result) {
+          if (!mounted || !wakeWordEnabled || voiceConversationMode || !result.finalResult) return;
+          final recognized = result.recognizedWords.trim();
+          final normalized = recognized.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
+          final wakeMatch = normalized.contains('hey mjkai') ||
+              normalized.contains('hey mjk ai') ||
+              normalized.contains('hello mjkai') ||
+              normalized.contains('hey em jay kay eye');
+          if (!wakeMatch) {
+            wakeListening = false;
+            unawaited(speech.stop());
+            _scheduleWakeRestart();
+            return;
+          }
+          wakeListening = false;
+          voiceConversationMode = true;
+          speakNextReply = true;
+          final command = recognized.replaceFirst(
+            RegExp(r'^(hey|hello)\s+(mjkai|mjk\s+ai|em jay kay eye)[, ]*', caseSensitive: false),
+            '',
+          ).trim();
+          unawaited(Future<void>(() async {
+            await speech.stop();
+            if (!mounted || !voiceConversationMode) return;
+            if (command.isNotEmpty) {
+              composer.text = command;
+              send();
+            } else {
+              await startVoice();
+            }
+          }));
+        },
+      );
+    } catch (_) {
+      wakeListening = false;
+      if (mounted) {
+        setState(() => wakeWordEnabled = false);
+        snack('Wake phrase is unavailable on this device.');
+      }
+    }
   }
 
   Future<void> _loadHistory() async {
@@ -91,24 +260,44 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     realtimeChannel = client.channel('mjkai-live-${client.auth.currentUser?.id ?? 'guest'}')
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'jobs',
         callback: (_) { unawaited(_loadHistory()); })
-      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'messages',
-        callback: (payload) {
-          final row = payload.newRecord;
-          final role = row['role'] as String? ?? 'assistant';
-          final content = row['content'] as String? ?? '';
-          if (role != 'user' && content.trim().isNotEmpty && mounted) {
-            setState(() {
-              if (messages.isEmpty || messages.last.text != content) {
-                messages.add(_ChatMessage(content, false));
-              }
-            });
-          }
-        })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'notifications',
         callback: (_) { if (mounted) snack('MjkAI update received'); })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
         callback: (_) { if (mounted) snack('A secret request status changed'); })
       .subscribe();
+  }
+
+  Future<void> _deleteHistoryJob(Map<String, dynamic> job) async {
+    final jobId = job['id']?.toString();
+    if (jobId == null || jobId.isEmpty) {
+      snack('This history item has no valid ID.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF211B30),
+        title: const Text('Delete this chat history?', style: TextStyle(color: Colors.white)),
+        content: const Text('This permanently deletes the selected task and its saved messages.', style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await MjkAiBackend.instance.deleteJob(jobId);
+      if (mounted) {
+        setState(() {
+          historyJobs.removeWhere((item) => item['id']?.toString() == jobId);
+        });
+      }
+      await _loadHistory();
+      if (mounted) snack('Chat history deleted.');
+    } catch (error) {
+      if (mounted) snack('Could not delete chat history: $error');
+    }
   }
 
   void _openHistoryJob(Map<String, dynamic> job) {
@@ -134,6 +323,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       if (mounted) snack('Prompt copied');
     } else if (action == 'share') {
       await Share.share('MjkAI task:\n\n$prompt\n\n$result');
+    } else if (action == 'delete') {
+      await _deleteHistoryJob(job);
     }
   }
 
@@ -161,7 +352,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       composer.clear();
     });
     focus.unfocus();
-    if (shouldSubmit) _submitPromptToBackend(value);
+    if (shouldSubmit) {
+      if (voiceConversationMode) speakNextReply = true;
+      _submitPromptToBackend(value);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     });
@@ -173,6 +367,32 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submitPromptToBackend(String prompt) async {
+    final previousLanguage = responseLanguage;
+    final lowerPrompt = prompt.toLowerCase();
+    if (RegExp(r'\b(english mein baat karo|speak in english|switch to english|reply in english)\b').hasMatch(lowerPrompt)) {
+      responseLanguage = 'English';
+    } else if (RegExp(r'\b(roman urdu mein baat karo|urdu mein baat karo|wapis roman urdu|back to roman urdu)\b').hasMatch(lowerPrompt)) {
+      responseLanguage = 'Roman Urdu';
+    }
+    if (responseLanguage != previousLanguage) {
+      try {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'response_language': responseLanguage}),
+        );
+      } catch (_) {
+        if (mounted) snack('Language preference could not be saved to your account.');
+      }
+    }
+    final languageInstruction = responseLanguage == 'English'
+        ? 'Reply in English unless the user explicitly asks to change language.'
+        : 'Reply only in Roman Urdu (Urdu written using Latin letters), even if the user speaks Hindi, Urdu, or another language. Keep using Roman Urdu until the user explicitly says: English mein baat karo. Do not reply in Devanagari or Urdu script.';
+    final responseStyle = Supabase.instance.client.auth.currentUser?.userMetadata?['response_style'] as String? ?? 'Balanced';
+    final styleInstruction = switch (responseStyle) {
+      'Concise' => 'Keep the answer concise and focused.',
+      'Detailed' => 'Give a detailed, well-structured answer with useful steps.',
+      _ => 'Use a balanced amount of detail.',
+    };
+    final instructedPrompt = '$languageInstruction $styleInstruction\\n\\nUser: $prompt';
     final history = messages
         .where((m) => m.text.isNotEmpty && m.text != 'Thinking…')
         .toList()
@@ -215,7 +435,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           }
         }
       } else {
-        final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
+        final reply = await MjkAiBackend.instance.sendChatMessage(instructedPrompt, history: history);
         if (mounted) {
           setState(() {
             pending.text = reply
@@ -233,12 +453,27 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   void newChat() {
     voiceConversationMode = false;
+    speakNextReply = false;
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
+    voiceListenRestartTimer?.cancel();
+    wakeListening = false;
+    wakeRestartTimer?.cancel();
     unawaited(tts.stop());
+    unawaited(_stopBargeInMonitor());
+    unawaited(speech.stop());
     setState(() { messages.clear(); composer.clear(); editing = false; editingIndex = null; listening = false; });
-    silenceTimer?.cancel(); focus.unfocus();
+    silenceTimer?.cancel();
+    focus.unfocus();
+    if (wakeWordEnabled) _scheduleWakeRestart();
   }
 
   Future<void> startVoice() async {
+    wakeRestartTimer?.cancel();
+    voiceListenRestartTimer?.cancel();
+    voiceInputSubmitting = false;
+    voiceListenArmed = false;
+    if (wakeListening) { wakeListening = false; await speech.stop(); }
     focus.unfocus();
     voiceConversationMode = true;
     speakNextReply = true;
@@ -252,31 +487,60 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             if ((status == 'done' || status == 'notListening') && listening) {
               setState(() => listening = false);
             }
+            if (wakeWordEnabled && !voiceConversationMode) _scheduleWakeRestart();
+            if (voiceConversationMode && voiceListenArmed && !voiceInputSubmitting) _scheduleVoiceListenRestart();
           },
           onError: (error) {
-            if (mounted) {
-              setState(() => listening = false);
-              snack('Microphone error: ${error.errorMsg}');
+            if (!mounted) return;
+            setState(() => listening = false);
+            final code = error.errorMsg.toLowerCase();
+            final isSilenceTimeout = code.contains('speech_timeout') ||
+                code.contains('no_match') || code.contains('no speech');
+            if (voiceConversationMode && isSilenceTimeout) {
+              // Android SpeechRecognizer reports error_speech_timeout when
+              // the user pauses or says nothing. Keep voice chat armed.
+              voiceListenArmed = true;
+              _scheduleVoiceListenRestart();
+              return;
             }
+            if (voiceConversationMode && (code.contains('client') || code.contains('busy'))) {
+              _scheduleVoiceListenRestart();
+              return;
+            }
+            snack(isSilenceTimeout
+                ? 'Awaaz sunai nahi di. Dobara boliye.'
+                : 'Microphone error: ${error.errorMsg}');
           },
         );
       }
       if (!speechReady) {
+        voiceConversationMode = false;
         speakNextReply = false;
-        snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
+        voiceListenArmed = false;
+        voiceInputSubmitting = false;
+        if (mounted) {
+          setState(() => listening = false);
+          snack('Microphone start nahi hua. Android Settings > Apps > MjkAI > Permissions mein Microphone allow karein, aur Google Speech Services update karein.');
+        }
         return;
       }
       final systemLocale = await speech.systemLocale();
+      voiceInputSubmitting = false;
+      voiceListenArmed = true;
       setState(() => listening = true);
       await speech.listen(
         localeId: speechLocaleId ?? systemLocale?.localeId,
         listenFor: const Duration(seconds: 55),
-        pauseFor: const Duration(seconds: 1),
+        pauseFor: const Duration(seconds: 4),
         partialResults: true,
+        cancelOnError: false,
+        listenMode: stt.ListenMode.dictation,
         onResult: (result) {
           if (!mounted) return;
           composer.text = result.recognizedWords;
           if (result.finalResult && composer.text.trim().isNotEmpty) {
+            voiceListenArmed = false;
+            voiceInputSubmitting = true;
             speech.stop();
             setState(() => listening = false);
             send();
@@ -284,7 +548,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         },
       );
     } catch (e) {
+      voiceConversationMode = false;
+      voiceListenArmed = false;
+      voiceInputSubmitting = false;
       speakNextReply = false;
+      await speech.stop();
       if (mounted) {
         setState(() => listening = false);
         snack('Voice start nahi ho saki: $e');
@@ -375,14 +643,19 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Future<void> stopVoice({bool sendText = false}) async {
     voiceConversationMode = false;
     speakNextReply = false;
+    voiceListenArmed = false;
+    voiceInputSubmitting = false;
+    voiceListenRestartTimer?.cancel();
     silenceTimer?.cancel();
     await tts.stop();
+    await _stopBargeInMonitor();
     await speech.stop();
     if (!mounted) return;
     setState(() => listening = false);
     if (!sendText || composer.text.trim().isEmpty) speakNextReply = false;
     if (!sendText) composer.clear();
     if (sendText && composer.text.trim().isNotEmpty) send();
+    if (wakeWordEnabled && _appInForeground) unawaited(_startWakeWordListener());
   }
 
   Future<void> _copyMessage(int i) async {
@@ -412,8 +685,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   /// interrupts playback and becomes the next message.
   Future<void> _listenForBargeIn() async {
     try {
+      voiceListenArmed = false;
       await speech.stop();
       if (!voiceConversationMode || !mounted) return;
+      voiceInputSubmitting = false;
+      voiceListenArmed = true;
       await speech.listen(
         localeId: speechLocaleId ?? (await speech.systemLocale())?.localeId,
         listenFor: const Duration(seconds: 55),
@@ -428,6 +704,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           composer.text = words;
           unawaited(tts.stop());
           if (result.finalResult) {
+            voiceListenArmed = false;
+            voiceInputSubmitting = true;
             unawaited(speech.stop());
             setState(() => listening = false);
             send();
@@ -436,8 +714,70 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       );
       if (mounted && voiceConversationMode) setState(() => listening = true);
     } catch (_) {
+      voiceListenArmed = false;
       if (mounted) setState(() => listening = false);
     }
+  }
+
+  Future<void> _startBargeInMonitor() async {
+    _bargeInTriggered = false;
+    _bargeInVoiceFrames = 0;
+    try {
+      if (!await bargeInRecorder.hasPermission()) return;
+      final pcm = await bargeInRecorder.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: 16000,
+        numChannels: 1,
+        echoCancel: true,
+        noiseSuppress: true,
+        audioInterruption: AudioInterruptionMode.none,
+        androidConfig: AndroidRecordConfig(
+          audioSource: AndroidAudioSource.voiceCommunication,
+          audioManagerMode: AudioManagerMode.modeInCommunication,
+        ),
+      ));
+      // Keep the PCM stream drained; amplitude monitoring is used only for VAD.
+      bargeInPcmSubscription = pcm.listen((_) {});
+      bargeInAmplitudeSubscription = bargeInRecorder
+          .onAmplitudeChanged(const Duration(milliseconds: 180))
+          .listen((amplitude) {
+        if (!voiceConversationMode || _bargeInTriggered) return;
+        // AEC/noise suppression reduce speaker echo before this threshold.
+        if (amplitude.current > -30) {
+          _bargeInVoiceFrames++;
+        } else {
+          _bargeInVoiceFrames = 0;
+        }
+        if (_bargeInVoiceFrames >= 3) {
+          _bargeInTriggered = true;
+          unawaited(_handleBargeIn());
+        }
+      });
+    } catch (_) {
+      // If the device cannot provide AEC, keep the microphone off during TTS.
+    }
+  }
+
+  Future<void> _stopBargeInMonitor() async {
+    await bargeInAmplitudeSubscription?.cancel();
+    bargeInAmplitudeSubscription = null;
+    await bargeInPcmSubscription?.cancel();
+    bargeInPcmSubscription = null;
+    try {
+      if (await bargeInRecorder.isRecording()) await bargeInRecorder.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _handleBargeIn() async {
+    await tts.stop();
+    await _stopBargeInMonitor();
+    if (!voiceConversationMode || !mounted) return;
+    await _listenForBargeIn();
+  }
+
+  Future<void> _disposeBargeInRecorder() async {
+    await _stopBargeInMonitor();
+    await bargeInRecorder.dispose();
   }
 
   Future<void> _speakMessage(int i) async {
@@ -447,8 +787,19 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     try {
       await tts.stop();
       await tts.setVolume(1.0);
-      await tts.setSpeechRate(0.46);
-      await tts.setPitch(1.0);
+      final voiceStyle = Supabase.instance.client.auth.currentUser?.userMetadata?['assistant_voice'] as String? ?? 'MJKAI Natural';
+      final speechRate = switch (voiceStyle) {
+        'Calm' => 0.40,
+        'Energetic' => 0.52,
+        _ => 0.46,
+      };
+      final speechPitch = switch (voiceStyle) {
+        'Calm' => 0.92,
+        'Energetic' => 1.08,
+        _ => 1.0,
+      };
+      await tts.setSpeechRate(speechRate);
+      await tts.setPitch(speechPitch);
       final locale = _voiceLocaleFor(text);
       var activeLocale = locale;
       try {
@@ -481,10 +832,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       } catch (_) {
         // The platform may not expose a voice catalogue; use its default voice.
       }
-      if (voiceConversationMode) {
+      // Keep speech recognition stopped during TTS. A separate recorder uses
+      // Android voice-communication AEC/noise suppression only for interruption detection.
+      await speech.stop();
+      await tts.awaitSpeakCompletion(true);
+      if (voiceConversationMode) await _startBargeInMonitor();
+      await tts.speak(text);
+      await _stopBargeInMonitor();
+      if (voiceConversationMode && mounted && !_bargeInTriggered) {
         await _listenForBargeIn();
       }
-      await tts.speak(text);
     } catch (e) {
       if (mounted) snack('Voice playback unavailable: $e');
     }
@@ -536,6 +893,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF211B30),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.copy, color: Colors.white70), title: const Text('Copy message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _copyMessage(i); }),
+        ListTile(leading: const Icon(Icons.extension_outlined, color: Color(0xFFBBA5F2)), title: const Text('Reconnect / manage plugins', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen())); }),
         ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete message', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); setState(() => messages.removeAt(i)); }),
       ])));
   }
@@ -545,7 +903,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       (Icons.search, 'Search in conversation'),
       (Icons.share_outlined, 'Share conversation'),
       (Icons.download_outlined, 'Export conversation'),
+      (Icons.extension_outlined, 'Reconnect / manage plugins'),
       (Icons.delete_outline, 'Delete conversation'),
+      (Icons.hearing, wakeWordEnabled ? 'Disable wake phrase' : 'Enable wake phrase'),
     ];
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF17131F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -559,6 +919,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   }
 
   void handleOption(String option) {
+    if (option == 'Reconnect / manage plugins') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+      return;
+    }
+    if (option == 'Enable wake phrase' || option == 'Disable wake phrase') {
+      unawaited(_toggleWakeWord());
+      return;
+    }
     if (option == 'Share conversation' || option == 'Export conversation') {
       final transcript = messages.map((m) => '${m.user ? 'You' : 'MjkAI'}: ${m.text}').join('\n\n');
       if (transcript.isNotEmpty) Share.share(transcript);
@@ -634,6 +1002,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             _quickActionTile(Icons.attach_file_rounded, 'Attach Spec', () { Navigator.pop(sheet); _pickSpecFile(); }),
             const SizedBox(width: 9),
             _quickActionTile(Icons.key_rounded, 'Request Secret', () { Navigator.pop(sheet); _requestSecret(); }),
+          ]),
+          const SizedBox(height: 9),
+          Row(children: [
+            _quickActionTile(Icons.extension_outlined, 'Plugins', () {
+              Navigator.pop(sheet);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+            }),
+            const SizedBox(width: 9),
+            const Expanded(child: SizedBox.shrink()),
+            const SizedBox(width: 9),
+            const Expanded(child: SizedBox.shrink()),
           ]),
         ]))));
   }
@@ -729,14 +1108,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
       Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
-        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const Row(children: [
-          MjkAiLogo(size: 42, borderRadius: 10),
-          SizedBox(width: 10),
-          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('MJ KAI', style: TextStyle(color: Color(0xFFF5C85C), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
-            Text('Your personal AI', style: TextStyle(color: Color(0xFF9B96A8), fontSize: 10)),
-          ])),
-        ]),
+        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
           icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF15120B), border: Border.all(color: const Color(0xFFB8841E))),
             child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
@@ -818,15 +1190,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: cyan)),
             ))),
           Expanded(child: ListView(padding: EdgeInsets.zero, children: [
-            _drawerGrid('ACTIONS', const [
-              (Icons.queue_rounded, 'Queue'), (Icons.play_circle_outline, 'Running'), (Icons.receipt_long_outlined, 'Logs'),
-              (Icons.fact_check_outlined, 'Approvals'), (Icons.view_in_ar_outlined, 'Models'), (Icons.code_rounded, 'Repo'),
-              (Icons.rocket_launch_outlined, 'Deploy'), (Icons.history_rounded, 'History'), (Icons.settings_outlined, 'Settings'),
+            _drawerGrid('FEATURES', const [
+              (Icons.view_in_ar_outlined, 'Models'), (Icons.psychology_outlined, 'Memory'),
+              (Icons.smart_toy_outlined, 'Local AI'), (Icons.cloud_outlined, 'Cloud AI'),
+              (Icons.task_alt_rounded, 'Tasks & Automation'), (Icons.folder_copy_outlined, 'Projects'),
+              (Icons.extension_outlined, 'Plugins'), (Icons.settings_outlined, 'Settings'),
             ]),
-            _drawerGrid('CONTROLS', const [
-              (Icons.add_task_rounded, 'New Job'), (Icons.play_arrow_rounded, 'Resume'), (Icons.pause_rounded, 'Pause'),
-              (Icons.refresh_rounded, 'Retry'), (Icons.verified_outlined, 'Verify'), (Icons.key_outlined, 'Secrets'),
-              (Icons.notifications_outlined, 'Notify'), (Icons.delete_sweep_outlined, 'Clear'), (Icons.lock_outline, 'Lock'),
+            _drawerGrid('CHAT CONTROLS', const [
+              (Icons.add_task_rounded, 'New Chat'), (Icons.refresh_rounded, 'Refresh History'),
+              (Icons.delete_sweep_outlined, 'Clear Chat'), (Icons.lock_outline, 'Lock'),
             ]),
             const Padding(padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Divider(color: Color(0xFF292238), height: 1)),
             Padding(padding: const EdgeInsets.fromLTRB(16, 5, 12, 5), child: Row(children: [
@@ -849,6 +1221,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                     PopupMenuItem(value: 'open', child: Text('Open task')),
                     PopupMenuItem(value: 'copy', child: Text('Copy prompt')),
                     PopupMenuItem(value: 'share', child: Text('Share task')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete history')),
                   ],
                 ),
                 onTap: () => _openHistoryJob(job),
@@ -882,23 +1255,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Widget _drawerGrid(String title, List<(IconData, String)> items) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.only(left: 4, bottom: 8),
+      Padding(padding: const EdgeInsets.only(left: 8, bottom: 5),
         child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: .8))),
-      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 3,
-        mainAxisSpacing: 7, crossAxisSpacing: 7, childAspectRatio: 1.35,
-        children: items.map((item) => InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _handleDrawerAction(item.$2),
-          child: Container(decoration: BoxDecoration(
-            color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF51401F))),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(item.$1, color: cyan, size: 19), const SizedBox(height: 4),
-              Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 9, fontWeight: FontWeight.w600)),
-            ])),
-        )).toList(),
-      ),
+      ...items.map((item) => ListTile(
+        dense: true, visualDensity: const VisualDensity(vertical: -2),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        leading: Icon(item.$1, color: cyan, size: 20),
+        title: Text(item.$2, style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 13, fontWeight: FontWeight.w500)),
+        trailing: const Icon(Icons.chevron_right, color: muted, size: 18),
+        onTap: () => _handleDrawerAction(item.$2),
+      )),
     ]),
   );
 
@@ -908,26 +1274,41 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       case 'Models':
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiModelsScreen()));
         break;
+      case 'Memory':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MemoryScreen()));
+        break;
+      case 'Local AI':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalAiScreen()));
+        break;
+      case 'Cloud AI':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CloudAiScreen()));
+        break;
+      case 'Tasks & Automation':
+      case 'History':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
+        break;
+      case 'Projects':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProjectsScreen()));
+        break;
+      case 'Plugins':
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+        break;
       case 'Settings':
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
         break;
-      case 'History':
-      case 'Queue':
-      case 'Running':
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TasksAutomationScreen()));
-        break;
-      case 'New Job':
+      case 'New Chat':
         newChat();
         focus.requestFocus();
         break;
-      case 'Clear':
+      case 'Refresh History':
+        _loadHistory();
+        break;
+      case 'Clear Chat':
         newChat();
         break;
       case 'Lock':
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PinLockScreen()));
         break;
-      default:
-        snack('$action is not connected to a backend action yet.');
     }
   }
 
@@ -1039,31 +1420,22 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(color: const Color(0xFF090910), borderRadius: BorderRadius.circular(27)),
           child: Row(children: [
-            IconButton(tooltip: 'Attach', onPressed: listening ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
-            Expanded(child: listening
-              ? const Padding(padding: EdgeInsets.symmetric(vertical: 11), child: Text('Aap boliye, main sun raha hoon...', style: TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
+            IconButton(tooltip: 'Attach', onPressed: voiceConversationMode ? null : showQuickActions, icon: const Icon(Icons.add_rounded, color: Color(0xFFE3DDF2), size: 27)),
+            Expanded(child: voiceConversationMode
+              ? Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Text(
+                  listening ? 'Aap boliye, main sun raha hoon...' : 'MjkAI jawab de raha hai...',
+                  style: const TextStyle(color: Color(0xFFECE7F8), fontSize: 14)))
               : TextField(controller: composer, focusNode: focus, minLines: 1, maxLines: 5,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   decoration: const InputDecoration(hintText: 'Message...', hintStyle: TextStyle(color: Color(0xFF9A95A7)),
                     border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 11)),
                   onSubmitted: (_) { if (hasText) send(); })),
-            if (listening) ...[
-              IconButton(tooltip: 'Pause / finish voice', onPressed: () => stopVoice(sendText: true),
-                icon: const Icon(Icons.pause_rounded, color: Colors.white70)),
-              IconButton(tooltip: 'Cancel voice', onPressed: () => stopVoice(), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
-            ],
-            if (!listening)
-              IconButton(
-                tooltip: speechLocaleName == null ? 'Choose speech language' : 'Speech language: $speechLocaleName',
-                onPressed: _chooseSpeechLocale,
-                icon: const Icon(Icons.language_rounded, color: Color(0xFFBBA5F2), size: 21),
-              ),
             Container(width: 46, height: 46, decoration: BoxDecoration(shape: BoxShape.circle,
-              color: listening ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
-              border: Border.all(color: listening ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
-              child: IconButton(tooltip: listening ? 'Stop listening' : hasText ? 'Send message' : 'Start voice',
-                onPressed: listening ? () => stopVoice(sendText: true) : hasText ? send : startVoice,
-                icon: Icon(listening ? Icons.stop_rounded : hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded, color: Colors.white, size: 23))),
+              color: voiceConversationMode ? const Color(0xFFE92742) : hasText ? const Color(0xFF6747D5) : const Color(0xFF171727),
+              border: Border.all(color: voiceConversationMode ? const Color(0xFFFF657A) : const Color(0xFF38304F))),
+              child: IconButton(tooltip: voiceConversationMode ? 'End voice call' : hasText ? 'Send message' : 'Start voice call',
+                onPressed: voiceConversationMode ? () => stopVoice() : hasText ? send : startVoice,
+                icon: Icon(voiceConversationMode ? Icons.call_end_rounded : hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded, color: Colors.white, size: 23))),
             const SizedBox(width: 2),
           ])),
       );

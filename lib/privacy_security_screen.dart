@@ -1,4 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'sync_devices_screen.dart';
+import 'welcome_screen.dart';
 
 const _bg = Color(0xFF030306);
 const _cyan = Color(0xFF38D9FF);
@@ -13,6 +20,103 @@ class PrivacySecurityScreen extends StatefulWidget {
 
 class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
   bool memory = true, analytics = false, dataSharing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final metadata = Supabase.instance.client.auth.currentUser?.userMetadata ?? {};
+    memory = metadata['memory_enabled'] as bool? ?? true;
+    analytics = metadata['analytics_enabled'] as bool? ?? false;
+    dataSharing = metadata['data_sharing_enabled'] as bool? ?? false;
+  }
+
+  Future<void> _savePrivacy(String key, bool value) async {
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {key: value}));
+    } catch (_) {
+      if (mounted) notice('Privacy preference could not be saved.');
+    }
+  }
+
+  Future<void> _verifyBiometrics() async {
+    try {
+      final auth = LocalAuthentication();
+      if (!await auth.isDeviceSupported()) { notice('Set up a secure screen lock in device settings first.'); return; }
+      final ok = await auth.authenticate(
+        localizedReason: 'Verify your identity for MjkAI',
+        options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true),
+      );
+      if (mounted) notice(ok ? 'Device authentication successful.' : 'Authentication cancelled.');
+    } catch (_) {
+      if (mounted) notice('Device authentication could not start.');
+    }
+  }
+
+  Future<void> _changePassword() async {
+    final password = TextEditingController();
+    final confirm = TextEditingController();
+    final result = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF171522),
+      title: const Text('Change password', style: TextStyle(color: Colors.white)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: password, obscureText: true, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New password')),
+        TextField(controller: confirm, obscureText: true, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Confirm password')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, password.text == confirm.text && password.text.length >= 8 ? password.text : ''), child: const Text('Save')),
+      ],
+    ));
+    if (result != null && result.isNotEmpty) {
+      try {
+        await Supabase.instance.client.auth.updateUser(UserAttributes(password: result));
+        if (mounted) notice('Password updated.');
+      } catch (error) {
+        if (mounted) notice('Password update failed: $error');
+      }
+    } else if (result == '') {
+      notice('Passwords must match and contain at least 8 characters.');
+    }
+    password.dispose();
+    confirm.dispose();
+  }
+
+  Future<void> _exportAccountData() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final jobs = await client.from('jobs').select().eq('user_id', user.id);
+      final projects = await client.from('projects').select().eq('user_id', user.id);
+      final memories = await client.from('memories').select().eq('user_id', user.id);
+      final ids = jobs.map((row) => row['id']).whereType<String>().toList();
+      final messages = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('messages').select().inFilter('job_id', ids);
+      final notifications = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('notifications').select().inFilter('job_id', ids);
+      final requests = ids.isEmpty ? <Map<String, dynamic>>[] : await client.from('secrets_requests').select().inFilter('job_id', ids);
+      final data = {'exported_at': DateTime.now().toUtc().toIso8601String(), 'account': {'id': user.id, 'email': user.email, 'metadata': user.userMetadata}, 'jobs': jobs, 'messages': messages, 'notifications': notifications, 'secrets_requests': requests, 'projects': projects, 'memories': memories};
+      await Share.share(const JsonEncoder.withIndent('  ').convert(data), subject: 'MjkAI account data export');
+    } catch (error) {
+      if (mounted) notice('Export failed: $error');
+    }
+  }
+
+  Future<void> _signOutAllDevices() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF171522),
+      title: const Text('Sign out all devices?', style: TextStyle(color: Colors.white)),
+      content: const Text('This ends all active sessions for this account.', style: TextStyle(color: _muted)),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out', style: TextStyle(color: Colors.redAccent)))],
+    ));
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.global);
+    } catch (error) {
+      if (mounted) notice('Could not sign out all devices: $error');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (route) => false);
+  }
 
   void notice(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(value), backgroundColor: const Color(0xFF29223D), behavior: SnackBarBehavior.floating));
@@ -32,7 +136,7 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       const SizedBox(height: 5),
       const Text('Your account, your data, your control.', style: TextStyle(color: _muted, fontSize: 13)),
       const SizedBox(height: 6),
-      const Text('Privacy switches on this preview screen are not yet saved to account-wide settings.', style: TextStyle(color: _muted, fontSize: 10)),
+      const Text('Your privacy choices are saved to your MjkAI account.', style: TextStyle(color: _muted, fontSize: 10)),
       const SizedBox(height: 20),
       Container(padding: const EdgeInsets.all(16), decoration: _decoration(), child: const Row(children: [
         Icon(Icons.shield_outlined, color: Color(0xFF00D9A6), size: 28), SizedBox(width: 12),
@@ -44,23 +148,22 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       const SizedBox(height: 20),
       _heading('ACCOUNT SECURITY'),
       _panel([
-        _action(Icons.fingerprint, 'Biometric Security', 'Fingerprint or face unlock', () => notice('Biometric authentication integration is pending.')),
-        _action(Icons.face_retouching_natural, 'Face Verification', 'Verify your account identity', () => notice('Face verification service is not connected yet.')),
-        _action(Icons.key_outlined, 'Password & Login', 'Change password and login options', () => notice('Account login controls will be connected to authentication.')),
-        _action(Icons.devices_outlined, 'Active Devices', 'Review signed-in devices', () => notice('Device session management is pending.')),
+        _action(Icons.fingerprint, 'Biometric Security', 'Fingerprint or face unlock', _verifyBiometrics),
+        _action(Icons.key_outlined, 'Password & Login', 'Change your account password', _changePassword),
+        _action(Icons.devices_outlined, 'Active Devices', 'Manage connected devices', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncDevicesScreen()))),
       ]),
       const SizedBox(height: 20),
       _heading('PRIVACY CONTROLS'),
       _panel([
-        _switch(Icons.psychology_outlined, 'Personal Memory', 'Allow MJKAI to remember useful details', memory, (v) => setState(() => memory = v)),
-        _switch(Icons.analytics_outlined, 'Usage Analytics', 'Share anonymous usage statistics', analytics, (v) => setState(() => analytics = v)),
-        _switch(Icons.share_outlined, 'Optional Data Sharing', 'Allow optional data sharing', dataSharing, (v) => setState(() => dataSharing = v)),
+        _switch(Icons.psychology_outlined, 'Personal Memory', 'Allow MJKAI to remember useful details', memory, (v) { setState(() => memory = v); unawaited(_savePrivacy('memory_enabled', v)); }),
+        _switch(Icons.analytics_outlined, 'Usage Analytics', 'Share anonymous usage statistics', analytics, (v) { setState(() => analytics = v); unawaited(_savePrivacy('analytics_enabled', v)); }),
+        _switch(Icons.share_outlined, 'Optional Data Sharing', 'Allow optional data sharing', dataSharing, (v) { setState(() => dataSharing = v); unawaited(_savePrivacy('data_sharing_enabled', v)); }),
       ]),
       const SizedBox(height: 20),
       _heading('DATA MANAGEMENT'),
       _panel([
-        _action(Icons.download_outlined, 'Export My Data', 'Request a copy of your account data', () => notice('Data export will be available after account storage is connected.')),
-        _action(Icons.delete_outline, 'Delete Account & Data', 'Permanently remove your account', () => _confirmDelete()),
+        _action(Icons.download_outlined, 'Export My Data', 'Download a copy of your account data', _exportAccountData),
+        _action(Icons.logout, 'Sign Out All Devices', 'End all active sessions for this account', _signOutAllDevices),
       ]),
       const SizedBox(height: 22),
       const Center(child: Text('MJKAI  •  YOUR PERSONAL AI', style: TextStyle(color: Color(0xFF6F687D), fontSize: 10, letterSpacing: 1.2))),
@@ -108,16 +211,4 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
       borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF435477))),
     child: Icon(icon, color: color, size: 20));
 
-  Future<void> _confirmDelete() async {
-    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF171522),
-      title: const Text('Delete account?', style: TextStyle(color: Colors.white)),
-      content: const Text('Account deletion is not connected yet. This action will not delete anything in this preview.',
-        style: TextStyle(color: _muted)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continue', style: TextStyle(color: Colors.redAccent))),
-      ]));
-    if (confirmed == true && mounted) notice('Account deletion service is not connected yet.');
-  }
 }

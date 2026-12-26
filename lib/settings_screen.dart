@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'ai_models_screen.dart';
 import 'notifications_screen.dart';
 import 'privacy_security_screen.dart';
 import 'sync_devices_screen.dart';
@@ -20,9 +23,28 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool notifications = true;
   String language = 'English';
-  String engine = 'Automatic Selection';
   String voice = 'MJKAI Natural';
   String response = 'Balanced';
+
+  @override
+  void initState() {
+    super.initState();
+    final metadata = Supabase.instance.client.auth.currentUser?.userMetadata ?? {};
+    notifications = metadata['notifications_enabled'] as bool? ?? true;
+    language = metadata['assistant_language'] as String? ?? 'Roman Urdu';
+    voice = metadata['assistant_voice'] as String? ?? 'MJKAI Natural';
+    response = metadata['response_style'] as String? ?? 'Balanced';
+  }
+
+  Future<void> _saveSetting(String key, dynamic value) async {
+    try {
+      final data = <String, dynamic>{key: value};
+      if (key == 'assistant_language') data['response_language'] = value;
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: data));
+    } catch (_) {
+      if (mounted) notice('Could not save this setting.');
+    }
+  }
 
   void choose(String title, String current, List<String> options, ValueChanged<String> save) {
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF171522),
@@ -55,20 +77,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const SizedBox(height: 22),
       _section('GENERAL', [
         _tile(Icons.language_rounded, 'App Language', 'Choose your preferred language', language,
-          () => choose('App Language', language, ['English', 'اردو', 'हिन्दी'], (v) => setState(() => language = v))),
-        _tile(Icons.notifications_none_rounded, 'Notifications', 'Alerts and activity updates', 'Manage',
+          () => choose('App Language', language, ['Roman Urdu', 'English'], (v) { setState(() => language = v); unawaited(_saveSetting('assistant_language', v)); })),
+        _tile(Icons.notifications_none_rounded, 'Notifications', 'In-app alerts and activity updates', notifications ? 'On' : 'Off',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
         _tile(Icons.shield_outlined, 'Privacy & Security', 'Permissions and account protection', 'Manage',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacySecurityScreen()))),
       ]),
       const SizedBox(height: 18),
       _section('AI PREFERENCES', [
-        _tile(Icons.psychology_alt_outlined, 'Default AI Engine', 'Choose how MJKAI selects models', engine,
-          () => choose('Default AI Engine', engine, ['Automatic Selection', 'Local AI First', 'Cloud AI First'], (v) => setState(() => engine = v))),
+        _tile(Icons.psychology_alt_outlined, 'AI Engine', 'View the currently configured MJKAI model', 'MjkAI-1',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiModelsScreen()))),
         _tile(Icons.graphic_eq_rounded, 'Voice & Speech', 'Assistant voice and speech settings', voice,
-          () => choose('Assistant Voice', voice, ['MJKAI Natural', 'Calm', 'Energetic'], (v) => setState(() => voice = v))),
+          () => choose('Assistant Voice', voice, ['MJKAI Natural', 'Calm', 'Energetic'], (v) { setState(() => voice = v); unawaited(_saveSetting('assistant_voice', v)); })),
         _tile(Icons.chat_bubble_outline_rounded, 'Response Style', 'Choose answer length and detail', response,
-          () => choose('Response Style', response, ['Concise', 'Balanced', 'Detailed'], (v) => setState(() => response = v))),
+          () => choose('Response Style', response, ['Concise', 'Balanced', 'Detailed'], (v) { setState(() => response = v); unawaited(_saveSetting('response_style', v)); })),
       ]),
       const SizedBox(height: 18),
       _section('APP & DATA', [
@@ -134,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 3), Text(subtitle, style: const TextStyle(color: _muted, fontSize: 10)),
       ])),
       if (value == 'On' || value == 'Off') Switch.adaptive(value: notifications, activeColor: _cyan,
-        onChanged: (v) => setState(() => notifications = v))
+        onChanged: (v) { setState(() => notifications = v); unawaited(_saveSetting('notifications_enabled', v)); })
       else Text(value, style: const TextStyle(color: Color(0xFFB9A4E9), fontSize: 10, fontWeight: FontWeight.w600)),
       const SizedBox(width: 3), const Icon(Icons.chevron_right_rounded, color: Color(0xFF777187), size: 19),
     ])),
