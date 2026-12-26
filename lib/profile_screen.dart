@@ -1,11 +1,16 @@
 import 'dart:io';
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'welcome_screen.dart';
 import 'mjkai_logo.dart';
 import 'settings_screen.dart';
+import 'privacy_security_screen.dart';
+import 'sync_devices_screen.dart';
 
 const _profileBg = Color(0xFF050509);
 const _profileCyan = Color(0xFF00D9FF);
@@ -29,6 +34,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadAvatar();
+    _loadProfilePreferences();
+  }
+
+  void _loadProfilePreferences() {
+    final metadata = Supabase.instance.client.auth.currentUser?.userMetadata ?? {};
+    setState(() {
+      _language = metadata['assistant_language'] as String? ?? 'Roman Urdu';
+      _voice = metadata['assistant_voice'] as String? ?? 'Nova';
+      _textStyle = metadata['response_style'] as String? ?? 'Balanced';
+    });
+  }
+
+  Future<void> _savePreference(String key, String value) async {
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {key: value}));
+      if (mounted) _notice('Preference saved.');
+    } catch (error) {
+      if (mounted) _notice('Could not save preference: $error');
+    }
+  }
+
+  Future<void> _exportAccountData() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final jobs = await client.from('jobs').select().eq('user_id', user.id);
+      final projects = await client.from('projects').select().eq('user_id', user.id);
+      final memories = await client.from('memories').select().eq('user_id', user.id);
+      final jobIds = jobs.map((row) => row['id']).whereType<String>().toList();
+      final messages = jobIds.isEmpty ? <Map<String, dynamic>>[] :
+          await client.from('messages').select().inFilter('job_id', jobIds);
+      final notifications = jobIds.isEmpty ? <Map<String, dynamic>>[] :
+          await client.from('notifications').select().inFilter('job_id', jobIds);
+      final secretsRequests = jobIds.isEmpty ? <Map<String, dynamic>>[] :
+          await client.from('secrets_requests').select().inFilter('job_id', jobIds);
+      final export = <String, dynamic>{
+        'exported_at': DateTime.now().toUtc().toIso8601String(),
+        'account': {'id': user.id, 'email': user.email, 'metadata': user.userMetadata},
+        'jobs': jobs,
+        'messages': messages,
+        'notifications': notifications,
+        'secrets_requests': secretsRequests,
+        'projects': projects,
+        'memories': memories,
+      };
+      await Share.share(const JsonEncoder.withIndent('  ').convert(export), subject: 'MjkAI account data export');
+    } catch (error) {
+      if (mounted) _notice('Account export failed: $error');
+    }
   }
 
   Future<void> _loadAvatar() async {
@@ -226,19 +281,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _ProfileRow(icon: Icons.fingerprint_rounded, title: 'Fingerprint & Face Unlock', subtitle: 'Use the biometrics supported by this device', tint: _profileCyan,
           onTap: _checkBiometrics),
         _ProfileRow(icon: Icons.admin_panel_settings_outlined, title: 'Login & Privacy', subtitle: 'Password, sessions and privacy controls', tint: _profileCyan,
-          onTap: () => _notice('Account security controls will be connected.')),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacySecurityScreen()))),
       ]),
       const SizedBox(height: 13),
       _ProfileGroup(title: 'ASSISTANT PREFERENCES', children: [
         _ProfileRow(icon: Icons.language_rounded, title: 'Language', subtitle: 'Change MJKAI language', tint: _profileCyan,
           trailing: _ValueLabel(value: _language),
-          onTap: () => _choose('Assistant Language', _language, ['English', 'Urdu', 'Hindi', 'Arabic', 'Spanish'], (v) => setState(() => _language = v))),
+          onTap: () => _choose('Assistant Language', _language, ['Roman Urdu', 'English', 'Urdu', 'Hindi', 'Arabic', 'Spanish'], (v) { setState(() => _language = v); unawaited(_savePreference('assistant_language', v)); })),
         _ProfileRow(icon: Icons.graphic_eq_rounded, title: 'Assistant Voice', subtitle: 'Choose voice and speaking style', tint: _profileViolet,
           trailing: _ValueLabel(value: _voice),
-          onTap: () => _choose('Assistant Voice', _voice, ['Nova', 'Alloy', 'Echo', 'Shimmer'], (v) => setState(() => _voice = v))),
+          onTap: () => _choose('Assistant Voice', _voice, ['Nova', 'Alloy', 'Echo', 'Shimmer'], (v) { setState(() => _voice = v); unawaited(_savePreference('assistant_voice', v)); })),
         _ProfileRow(icon: Icons.text_fields_rounded, title: 'Text & Response Style', subtitle: 'Text size and response length', tint: _profileCyan,
           trailing: _ValueLabel(value: _textStyle),
-          onTap: () => _choose('Response Style', _textStyle, ['Concise', 'Balanced', 'Detailed'], (v) => setState(() => _textStyle = v))),
+          onTap: () => _choose('Response Style', _textStyle, ['Concise', 'Balanced', 'Detailed'], (v) { setState(() => _textStyle = v); unawaited(_savePreference('response_style', v)); })),
         _ProfileRow(icon: Icons.palette_outlined, title: 'App Theme', subtitle: 'Your selected MJKAI theme cannot be changed here', tint: _profileViolet,
           trailing: const _SmallStatus(label: 'LOCKED', color: _profileCyan),
           onTap: () => _notice('Your selected app theme is locked and will remain unchanged.')),
@@ -246,9 +301,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       const SizedBox(height: 13),
       _ProfileGroup(title: 'ACCOUNT MANAGEMENT', children: [
         _ProfileRow(icon: Icons.devices_rounded, title: 'Sync & Connected Devices', subtitle: 'Your MJKAI devices', tint: _profileCyan,
-          onTap: () => _notice('Device sync will be connected with your account.')),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncDevicesScreen()))),
         _ProfileRow(icon: Icons.download_outlined, title: 'Export Account Data', subtitle: 'Export your account information', tint: _profileViolet,
-          onTap: () => _notice('Account data export will be available after backend integration.')),
+          onTap: _exportAccountData),
         _ProfileRow(icon: Icons.logout_rounded, title: 'Sign Out', subtitle: 'Sign out from this device', tint: const Color(0xFFFF7185),
           onTap: () async {
             try {
