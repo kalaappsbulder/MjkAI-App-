@@ -72,7 +72,7 @@ jobs:
           </queries>
           '''
           if 'android.speech.RecognitionService' not in source:
-              source = source.replace('<application', queries + '\\n    <application', 1)
+              source = source.replace('<application', queries + '\n    <application', 1)
           manifest.write_text(source)
 
           # The record plugin's Android implementation requires API 23+.
