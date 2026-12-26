@@ -94,7 +94,10 @@ class MjkAiBackend {
         throw Exception(message);
       }
 
-      yield* parseMjkAiChatSse(response.stream);
+      yield* parseMjkAiChatResponse(
+        response.stream,
+        contentType: response.headers['content-type'] ?? '',
+      );
     } finally {
       client.close();
     }
@@ -143,6 +146,25 @@ class MjkAiBackend {
     final result = await _request('GET', '/api/notifications');
     return (result['notifications'] as List? ?? const []).cast<Map<String, dynamic>>();
   }
+}
+
+/// Accepts both the legacy JSON response and the newer SSE response from /api/chat.
+/// This keeps app/backend releases compatible while production is upgraded separately.
+Stream<String> parseMjkAiChatResponse(
+  Stream<List<int>> bytes, {
+  required String contentType,
+}) async* {
+  if (contentType.toLowerCase().contains('application/json')) {
+    final body = await bytes.transform(utf8.decoder).join();
+    final decoded = jsonDecode(body) as Map<String, dynamic>;
+    final reply = decoded['reply'];
+    if (reply is String && reply.trim().isNotEmpty) {
+      yield reply.trim();
+      return;
+    }
+    throw StateError(decoded['error']?.toString() ?? 'MjkAI returned an empty response.');
+  }
+  yield* parseMjkAiChatSse(bytes);
 }
 
 /// Decodes the server-sent events used by /api/chat.
