@@ -85,7 +85,7 @@ class MjkAiBackend {
     final params = <String, String>{'limit': '100'};
     if (query.trim().isNotEmpty) params['q'] = query.trim();
     if (category != 'All') params['category'] = category;
-    final result = await _request('GET', '/api/integrations/apps?\u0024{Uri(queryParameters: params).query}');
+    final result = await _request('GET', '/api/integrations/apps?' + Uri(queryParameters: params).query + '');
     return (result['apps'] as List? ?? const []).cast<Map<String, dynamic>>();
   }
 
@@ -104,7 +104,7 @@ class MjkAiBackend {
   }
 
   Future<void> disconnectIntegration(String accountId) async {
-    await _request('DELETE', '/api/integrations/accounts/\u0024{Uri.encodeComponent(accountId)}');
+    await _request('DELETE', '/api/integrations/accounts/' + Uri.encodeComponent(accountId) + '');
   }
 
   Future<List<Map<String, dynamic>>> getNotifications() async {
