@@ -20,7 +20,7 @@ class MjkAiBackend {
     late http.Response response;
     switch (method) {
       case 'GET': response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
-      case 'POST': response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 30)); break;
+      case 'POST': response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(path == '/api/chat' ? const Duration(seconds: 300) : const Duration(seconds: 30)); break;
       case 'PATCH': response = await http.patch(uri, headers: headers, body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 20)); break;
       case 'DELETE': response = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 20)); break;
       default: throw UnsupportedError('Unsupported HTTP method: $method');
