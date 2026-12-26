@@ -25,8 +25,8 @@ void main() {
 
   test('chat SSE parser joins chunks and emits each delta until done', () async {
     final chunks = Stream<List<int>>.fromIterable([
-      utf8.encode('event: delta\\ndata: {"text":"Hel'),
-      utf8.encode('lo"}\\n\\nevent: delta\\ndata: {"text":" world"}\\n\\nevent: done\\ndata: {"model":"MjkAI-1"}\\n\\n'),
+      utf8.encode('event: delta\ndata: {"text":"Hel'),
+      utf8.encode('lo"}\n\nevent: delta\ndata: {"text":" world"}\n\nevent: done\ndata: {"model":"MjkAI-1"}\n\n'),
     ]);
 
     expect(await parseMjkAiChatSse(chunks).toList(), ['Hello', ' world']);
@@ -34,7 +34,7 @@ void main() {
 
   test('chat SSE parser rejects a truncated stream', () async {
     final chunks = Stream<List<int>>.value(
-      utf8.encode('event: delta\\ndata: {"text":"partial"}\\n\\n'),
+      utf8.encode('event: delta\ndata: {"text":"partial"}\n\n'),
     );
 
     await expectLater(
@@ -45,7 +45,7 @@ void main() {
 
   test('chat SSE parser surfaces server error events', () async {
     final chunks = Stream<List<int>>.value(
-      utf8.encode('event: error\\ndata: {"error":"runtime unavailable"}\\n\\n'),
+      utf8.encode('event: error\ndata: {"error":"runtime unavailable"}\n\n'),
     );
 
     await expectLater(
