@@ -72,7 +72,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         path, bytes,
         fileOptions: FileOptions(upsert: false, contentType: extension == 'png' ? 'image/png' : 'image/jpeg'),
       );
+      final previousPath = user.userMetadata?['avatar_path'];
       await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'avatar_path': path}));
+      if (previousPath is String && previousPath.isNotEmpty && previousPath != path) {
+        try { await Supabase.instance.client.storage.from('avatars').remove([previousPath]); } catch (_) {}
+      }
       final url = await Supabase.instance.client.storage.from('avatars').createSignedUrl(path, 60 * 60 * 24 * 30);
       if (mounted) { setState(() => _avatarUrl = url); _notice('Profile photo updated.'); }
     } catch (error) {
