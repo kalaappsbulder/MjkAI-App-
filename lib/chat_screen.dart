@@ -462,6 +462,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               setState(() => listening = false);
             }
             if (wakeWordEnabled && !voiceConversationMode) _scheduleWakeRestart();
+            if (voiceConversationMode && voiceListenArmed && !voiceInputSubmitting) _scheduleVoiceListenRestart();
           },
           onError: (error) {
             if (mounted) {
