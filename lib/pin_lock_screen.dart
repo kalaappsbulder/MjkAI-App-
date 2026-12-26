@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_screen.dart';
 import 'welcome_screen.dart';
@@ -15,6 +16,7 @@ class PinLockScreen extends StatefulWidget {
 class _PinLockScreenState extends State<PinLockScreen> {
   final LocalAuthentication _auth = LocalAuthentication();
   bool _busy = false;
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
   String _message = 'Unlock MjkAI with your fingerprint or face';
 
   @override
@@ -24,9 +26,18 @@ class _PinLockScreenState extends State<PinLockScreen> {
       if (kIsWeb) {
         if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ChatScreen()));
       } else {
+        _removeLegacyPin();
         _unlock();
       }
     });
+  }
+
+  Future<void> _removeLegacyPin() async {
+    try {
+      await _secureStorage.delete(key: 'mjkai_local_unlock_pin');
+    } catch (_) {
+      // The old PIN is no longer consulted; cleanup is best-effort.
+    }
   }
 
   Future<void> _unlock() async {
