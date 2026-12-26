@@ -627,8 +627,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         numChannels: 1,
         echoCancel: true,
         noiseSuppress: true,
+        audioInterruption: AudioInterruptionMode.none,
         androidConfig: AndroidRecordConfig(
           audioSource: AndroidAudioSource.voiceCommunication,
+          audioManagerMode: AudioManagerMode.modeInCommunication,
         ),
       ));
       // Keep the PCM stream drained; amplitude monitoring is used only for VAD.
