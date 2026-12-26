@@ -438,10 +438,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         final reply = await MjkAiBackend.instance.sendChatMessage(instructedPrompt, history: history);
         if (mounted) {
           setState(() {
-            pending.text = reply
+            pending.text = pending.text
                 .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
                 .replaceAll(RegExp(r'\n{3,}'), '\n\n')
                 .trim();
+            if (pending.text.isEmpty) pending.text = 'MjkAI ne khali jawab bheja. Dobara koshish karein.';
           });
           if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }
         }
