@@ -53,10 +53,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
       } else {
         setState(() => _message = 'Authentication was cancelled. Tap unlock to try again.');
       }
-    } on LocalAuthException catch (error) {
-      if (mounted) {
-        setState(() => _message = 'Authentication unavailable (${error.code.name}). Check your device security settings.');
-      }
+    } catch (_) {
     } catch (_) {
       if (mounted) {
         setState(() => _message = 'Could not start device authentication. Please try again.');
