@@ -87,6 +87,22 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
+      - name: Align Android plugin compile SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          pub_cache = Path(os.environ.get('PUB_CACHE', Path.home() / '.pub-cache'))
+          plugins = list(pub_cache.glob('hosted/pub.dev/file_picker-*/android/build.gradle'))
+          if not plugins:
+              raise SystemExit('file_picker Android Gradle file was not found in the Pub cache')
+          for path in plugins:
+              source = path.read_text()
+              source = source.replace('compileSdkVersion 34', 'compileSdkVersion 36')
+              source = source.replace('compileSdk 34', 'compileSdk 36')
+              path.write_text(source)
+          print(f'Updated compile SDK in {len(plugins)} file_picker plugin Gradle file(s)')
+          PY
       - name: Generate Android and web launcher icons
         run: dart run flutter_launcher_icons
       - name: Analyze Dart code
