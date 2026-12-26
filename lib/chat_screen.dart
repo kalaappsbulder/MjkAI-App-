@@ -175,17 +175,20 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           wakeListening = false;
           voiceConversationMode = true;
           speakNextReply = true;
-          unawaited(speech.stop());
           final command = recognized.replaceFirst(
             RegExp(r'^(hey|hello)\s+(mjkai|mjk\s+ai|em jay kay eye)[, ]*', caseSensitive: false),
             '',
           ).trim();
-          if (command.isNotEmpty) {
-            composer.text = command;
-            send();
-          } else {
-            startVoice();
-          }
+          unawaited(Future<void>(() async {
+            await speech.stop();
+            if (!mounted || !voiceConversationMode) return;
+            if (command.isNotEmpty) {
+              composer.text = command;
+              send();
+            } else {
+              await startVoice();
+            }
+          }));
         },
       );
     } catch (_) {
