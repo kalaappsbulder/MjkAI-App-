@@ -101,21 +101,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _changeAvatar() async {
     if (_savingAvatar) return;
     final picker = ImagePicker();
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF111321),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(leading: const Icon(Icons.photo_library, color: _profileCyan), title: const Text('Choose from gallery', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
-        ListTile(leading: const Icon(Icons.camera_alt, color: _profileCyan), title: const Text('Take a photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, ImageSource.camera)),
-        if (_avatarUrl != null) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Remove profile photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, null)),
+        ListTile(leading: const Icon(Icons.photo_library, color: _profileCyan), title: const Text('Choose from gallery', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, 'gallery')),
+        ListTile(leading: const Icon(Icons.camera_alt, color: _profileCyan), title: const Text('Take a photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, 'camera')),
+        if (_avatarUrl != null) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Remove profile photo', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx, 'remove')),
       ])),
     );
     if (!mounted) return;
-    if (source == null) {
-      if (_avatarUrl != null) await _removeAvatar();
-      return;
-    }
-    final picked = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 1200, maxHeight: 1200);
+    if (source == null) return;
+    if (source == 'remove') { await _removeAvatar(); return; }
+    final picked = await picker.pickImage(
+      source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
+      imageQuality: 85, maxWidth: 1200, maxHeight: 1200,
+    );
     if (picked == null || !mounted) return;
     setState(() => _savingAvatar = true);
     try {
