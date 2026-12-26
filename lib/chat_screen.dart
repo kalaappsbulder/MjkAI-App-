@@ -287,11 +287,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     );
     if (confirmed != true || !mounted) return;
     try {
-      final client = Supabase.instance.client;
-      await client.from('messages').delete().eq('job_id', jobId);
-      await client.from('notifications').delete().eq('job_id', jobId);
-      await client.from('secrets_requests').delete().eq('job_id', jobId);
-      await client.from('jobs').delete().eq('id', jobId).eq('user_id', client.auth.currentUser!.id);
+      await MjkAiBackend.instance.deleteJob(jobId);
+      if (mounted) {
+        setState(() {
+          historyJobs.removeWhere((item) => item['id']?.toString() == jobId);
+        });
+      }
       await _loadHistory();
       if (mounted) snack('Chat history deleted.');
     } catch (error) {
@@ -498,8 +499,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         );
       }
       if (!speechReady) {
+        voiceConversationMode = false;
         speakNextReply = false;
-        snack('Speech recognition available nahi. Microphone permission aur device speech service check karein.');
+        voiceListenArmed = false;
+        voiceInputSubmitting = false;
+        if (mounted) {
+          setState(() => listening = false);
+          snack('Microphone start nahi hua. Android Settings > Apps > MjkAI > Permissions mein Microphone allow karein, aur Google Speech Services update karein.');
+        }
         return;
       }
       final systemLocale = await speech.systemLocale();
@@ -524,8 +531,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         },
       );
     } catch (e) {
+      voiceConversationMode = false;
       voiceListenArmed = false;
+      voiceInputSubmitting = false;
       speakNextReply = false;
+      await speech.stop();
       if (mounted) {
         setState(() => listening = false);
         snack('Voice start nahi ho saki: $e');
