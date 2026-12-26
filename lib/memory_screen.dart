@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'privacy_security_screen.dart';
 
 const _memoryBg = Color(0xFF050509);
 const _memoryCyan = Color(0xFF00D9FF);
@@ -19,9 +20,24 @@ class _MemoryScreenState extends State<MemoryScreen> {
   bool _loading = true;
 
   @override
-  void initState() { super.initState(); _loadMemories(); }
+  void initState() {
+    super.initState();
+    _memoryEnabled = Supabase.instance.client.auth.currentUser?.userMetadata?['memory_enabled'] as bool? ?? true;
+    if (_memoryEnabled) { _loadMemories(); } else { _loading = false; }
+  }
+
+  Future<void> _setMemoryEnabled(bool value) async {
+    setState(() => _memoryEnabled = value);
+    try {
+      await Supabase.instance.client.auth.updateUser(UserAttributes(data: {'memory_enabled': value}));
+      if (value) { await _loadMemories(); } else { setState(() => _memories.clear()); }
+    } catch (_) {
+      if (mounted) _notice('Memory preference could not be saved.');
+    }
+  }
 
   Future<void> _loadMemories() async {
+    if (!_memoryEnabled) { if (mounted) setState(() { _memories.clear(); _loading = false; }); return; }
     try {
       final rows = await Supabase.instance.client.from('memories').select()
         .order('is_pinned', ascending: false).order('updated_at', ascending: false);
@@ -35,6 +51,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   }
 
   Future<void> _addMemory() async {
+    if (!_memoryEnabled) { _notice('Turn on Memory before saving a new memory.'); return; }
     final title = TextEditingController();
     final content = TextEditingController();
     await showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF111827),
@@ -89,7 +106,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
       appBar: AppBar(
         backgroundColor: _memoryBg, foregroundColor: Colors.white, elevation: 0,
         title: const Text('MEMORY', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-        actions: [IconButton(tooltip: 'Memory settings', onPressed: () => _notice('Memory settings will be available with memory storage integration.'), icon: const Icon(Icons.settings_outlined))],
+        actions: [IconButton(tooltip: 'Privacy settings', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacySecurityScreen())), icon: const Icon(Icons.settings_outlined))],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -128,7 +145,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   activeTrackColor: _memoryCyan,
                   inactiveThumbColor: Colors.white,
                   inactiveTrackColor: const Color(0xFF55566A),
-                  onChanged: (value) => setState(() => _memoryEnabled = value),
+                  onChanged: _setMemoryEnabled,
                 ),
               ]),
             ]),
