@@ -91,19 +91,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     realtimeChannel = client.channel('mjkai-live-${client.auth.currentUser?.id ?? 'guest'}')
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'jobs',
         callback: (_) { unawaited(_loadHistory()); })
-      .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'messages',
-        callback: (payload) {
-          final row = payload.newRecord;
-          final role = row['role'] as String? ?? 'assistant';
-          final content = row['content'] as String? ?? '';
-          if (role != 'user' && content.trim().isNotEmpty && mounted) {
-            setState(() {
-              if (messages.isEmpty || messages.last.text != content) {
-                messages.add(_ChatMessage(content, false));
-              }
-            });
-          }
-        })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'notifications',
         callback: (_) { if (mounted) snack('MjkAI update received'); })
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'secrets_requests',
@@ -161,7 +148,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       composer.clear();
     });
     focus.unfocus();
-    if (shouldSubmit) _submitPromptToBackend(value);
+    if (shouldSubmit) {
+      if (voiceConversationMode) speakNextReply = true;
+      _submitPromptToBackend(value);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     });
@@ -481,10 +471,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       } catch (_) {
         // The platform may not expose a voice catalogue; use its default voice.
       }
-      if (voiceConversationMode) {
+      // Keep the microphone off while TTS is speaking. This prevents the
+      // recognizer from transcribing the assistant's own loudspeaker output.
+      await speech.stop();
+      await tts.awaitSpeakCompletion(true);
+      await tts.speak(text);
+      if (voiceConversationMode && mounted) {
         await _listenForBargeIn();
       }
-      await tts.speak(text);
     } catch (e) {
       if (mounted) snack('Voice playback unavailable: $e');
     }
@@ -635,6 +629,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             const SizedBox(width: 9),
             _quickActionTile(Icons.key_rounded, 'Request Secret', () { Navigator.pop(sheet); _requestSecret(); }),
           ]),
+          const SizedBox(height: 9),
+          Row(children: [
+            _quickActionTile(Icons.extension_outlined, 'Plugins', () {
+              Navigator.pop(sheet);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PluginsScreen()));
+            }),
+            const SizedBox(width: 9),
+            const Expanded(child: SizedBox.shrink()),
+            const SizedBox(width: 9),
+            const Expanded(child: SizedBox.shrink()),
+          ]),
         ]))));
   }
 
@@ -729,14 +734,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final drawerWidth = (screenWidth * .82).clamp(280.0, 340.0).toDouble();
     return Stack(clipBehavior: Clip.hardEdge, children: [
       Scaffold(backgroundColor: bg, appBar: AppBar(toolbarHeight: 76, titleSpacing: 4, automaticallyImplyLeading: false,
-        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const Row(children: [
-          MjkAiLogo(size: 42, borderRadius: 10),
-          SizedBox(width: 10),
-          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('MJ KAI', style: TextStyle(color: Color(0xFFF5C85C), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
-            Text('Your personal AI', style: TextStyle(color: Color(0xFF9B96A8), fontSize: 10)),
-          ])),
-        ]),
+        backgroundColor: bg, elevation: 0, surfaceTintColor: Colors.transparent, title: const SizedBox.shrink(),
         leading: IconButton(tooltip: 'Open drawer', onPressed: () => setState(() => drawerOpen = true),
           icon: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF15120B), border: Border.all(color: const Color(0xFFB8841E))),
             child: const Icon(Icons.menu_rounded, color: Colors.white, size: 21))),
@@ -882,23 +880,16 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Widget _drawerGrid(String title, List<(IconData, String)> items) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.only(left: 4, bottom: 8),
+      Padding(padding: const EdgeInsets.only(left: 8, bottom: 5),
         child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: .8))),
-      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 3,
-        mainAxisSpacing: 7, crossAxisSpacing: 7, childAspectRatio: 1.35,
-        children: items.map((item) => InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _handleDrawerAction(item.$2),
-          child: Container(decoration: BoxDecoration(
-            color: const Color(0xFF15121D), borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF51401F))),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(item.$1, color: cyan, size: 19), const SizedBox(height: 4),
-              Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 9, fontWeight: FontWeight.w600)),
-            ])),
-        )).toList(),
-      ),
+      ...items.map((item) => ListTile(
+        dense: true, visualDensity: const VisualDensity(vertical: -2),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        leading: Icon(item.$1, color: cyan, size: 20),
+        title: Text(item.$2, style: const TextStyle(color: Color(0xFFE8E3F1), fontSize: 13, fontWeight: FontWeight.w500)),
+        trailing: const Icon(Icons.chevron_right, color: muted, size: 18),
+        onTap: () => _handleDrawerAction(item.$2),
+      )),
     ]),
   );
 
