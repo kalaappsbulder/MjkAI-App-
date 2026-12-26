@@ -215,13 +215,22 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           }
         }
       } else {
-        final reply = await MjkAiBackend.instance.sendChatMessage(prompt, history: history);
+        var receivedAny = false;
+        await for (final delta in MjkAiBackend.instance.sendChatMessageStream(prompt, history: history)) {
+          if (!mounted) break;
+          receivedAny = true;
+          setState(() {
+            if (!receivedAny || pending.text == 'Thinking…') pending.text = '';
+            pending.text += delta;
+          });
+        }
         if (mounted) {
           setState(() {
-            pending.text = reply
+            pending.text = pending.text
                 .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
                 .replaceAll(RegExp(r'\n{3,}'), '\n\n')
                 .trim();
+            if (pending.text.isEmpty) pending.text = 'MjkAI ne khali jawab bheja. Dobara koshish karein.';
           });
           if (speakNextReply) { speakNextReply = false; _speakMessage(messages.indexOf(pending)); }
         }
